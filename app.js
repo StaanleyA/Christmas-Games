@@ -576,6 +576,27 @@ async function showResults(meta) {
   await waitControl([{ id: 'lobby', label: 'Back to lobby ▶' }]);
 }
 
+
+/* ---------- no-repeat picking: the TV remembers what it has already asked ---------- */
+const itemId = (x) => String(typeof x === 'string' ? x : (x.q || x.clue || x.name || JSON.stringify(x))).slice(0, 120);
+function seenGet(key) { try { return new Set(JSON.parse(store.get('xg_seen_' + key) || '[]')); } catch (e) { return new Set(); } }
+function seenSave(key, set) { store.set('xg_seen_' + key, JSON.stringify([...set].slice(-2000))); }
+function freshPick(key, arr, n) {
+  n = Math.min(n, arr.length);
+  let seen = seenGet(key);
+  const unseen = arr.filter((x) => !seen.has(itemId(x)));
+  let chosen;
+  if (unseen.length >= n) chosen = pick(unseen, n);
+  else { // bank used up: take what's left, then start a fresh cycle
+    const rest = pick(arr.filter((x) => seen.has(itemId(x))), n - unseen.length);
+    chosen = [...shuffle(unseen), ...rest];
+    seen = new Set();
+  }
+  chosen.forEach((x) => seen.add(itemId(x)));
+  seenSave(key, seen);
+  return chosen;
+}
+
 /* =====================================================================
    GAMES
    ===================================================================== */
@@ -585,7 +606,7 @@ const GAMES = {};
 const MIL_LADDER = ['£500', '£1,000', '£2,000', '£5,000', '£10,000', '£25,000', '£50,000', '£100,000', '£500,000', '£1 MILLION'];
 GAMES.millionaire = async function () {
   const Q = window.QUESTIONS.millionaire;
-  const qs = [...pick(Q.filter((q) => q.lvl === 1), 3), ...pick(Q.filter((q) => q.lvl === 2), 4), ...pick(Q.filter((q) => q.lvl === 3), 3)];
+  const qs = [...freshPick('mil1', Q.filter((q) => q.lvl === 1), 3), ...freshPick('mil2', Q.filter((q) => q.lvl === 2), 4), ...freshPick('mil3', Q.filter((q) => q.lvl === 3), 3)];
   for (let i = 0; i < qs.length; i++) {
     const q = qs[i], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
     const elig = connectedPids();
@@ -633,7 +654,7 @@ GAMES.chase = async function () {
   const ss = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
   const st = new Map(ss.map((s) => [s.id, { pos: START, state: 'play', right: 0, pts: 0 }]));
   let chaser = 0;
-  const qs = pick(window.QUESTIONS.chase, MAXQ);
+  const qs = freshPick('chase', window.QUESTIONS.chase, MAXQ);
 
   const tracks = () => `<div class="tracks">${ss.map((s) => {
     const t = st.get(s.id);
@@ -734,7 +755,7 @@ function fuzzyMatch(guess, answers) {
 }
 
 GAMES.catchphrase = async function () {
-  const clues = pick(window.QUESTIONS.catchphrase, Math.min(8, window.QUESTIONS.catchphrase.length));
+  const clues = freshPick('catchphrase', window.QUESTIONS.catchphrase, 8);
   const TILE_MS = 2500, TOTAL = 35;
   for (let n = 0; n < clues.length; n++) {
     const c = clues[n], order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -794,7 +815,7 @@ function lingoMarks(guess, word) {
 GAMES.lingo = async function () {
   const list = window.QUESTIONS.lingo.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{5}$/.test(w));
   const listSet = new Set(list);
-  const words = pick(list, Math.min(6, list.length));
+  const words = freshPick('lingo', list, 6);
   for (let n = 0; n < words.length; n++) {
     const word = words[n], rows = [], known = [word[0], null, null, null, null];
     let solved = null, lockSide = null, done = false;
@@ -1086,7 +1107,7 @@ async function cdNumbers() {
 }
 
 async function cdConundrum() {
-  const word = pick(window.QUESTIONS.conundrums.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{9}$/.test(w)), 1)[0];
+  const word = freshPick('conundrum', window.QUESTIONS.conundrums.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{9}$/.test(w)), 1)[0];
   if (!word) return;
   let scr; do { scr = shuffle(word.split('')).join(''); } while (scr === word);
   stage.innerHTML = `<div class="cd"><div class="title">Countdown Conundrum</div><div id="cdt">${tilesHTML(scr.split(''), 9)}</div>
@@ -1126,6 +1147,8 @@ GAMES.countdown = async function () {
 /* ---------------- shared helpers for the new games ---------------- */
 function matchEntry(guess, entries) {
   const g = normAns(guess); if (!g) return -1;
+  const exact = entries.findIndex((e) => [e.a, ...(e.alt || [])].some((k) => normAns(k) === g));
+  if (exact >= 0) return exact;
   let best = -1;
   entries.forEach((e, i) => {
     if (best >= 0) return;
@@ -1139,7 +1162,7 @@ const money = (v) => '£' + (v >= 100 ? Math.round(v).toLocaleString('en-GB') : 
 
 /* ---------------- THE PRICE IS RIGHT ---------------- */
 GAMES.price = async function () {
-  const items = pick(window.QUESTIONS.price, Math.min(8, window.QUESTIONS.price.length));
+  const items = freshPick('price', window.QUESTIONS.price, 8);
   for (let n = 0; n < items.length; n++) {
     const it = items[n];
     stage.innerHTML = `<div class="cd">
@@ -1187,7 +1210,7 @@ GAMES.price = async function () {
 
 /* ---------------- POINTLESS ---------------- */
 GAMES.pointless = async function () {
-  const qs = pick(window.QUESTIONS.pointless, Math.min(5, window.QUESTIONS.pointless.length));
+  const qs = freshPick('pointless', window.QUESTIONS.pointless, 5);
   for (let n = 0; n < qs.length; n++) {
     const q = qs[n];
     stage.innerHTML = `<div class="cd">
@@ -1236,7 +1259,8 @@ GAMES.pointless = async function () {
 
 /* ---------------- THE 1% CLUB ---------------- */
 GAMES.onepct = async function () {
-  const qs = window.QUESTIONS.onepct.slice().sort((a, b) => b.pct - a.pct);
+  const levels = [...new Set(window.QUESTIONS.onepct.map((q) => q.pct))].sort((a, b) => b - a);
+  const qs = levels.map((l) => freshPick('pct' + l, window.QUESTIONS.onepct.filter((q) => q.pct === l), 1)[0]);
   const alive = new Set(connectedPids());
   for (let n = 0; n < qs.length; n++) {
     const q = qs[n], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
@@ -1364,7 +1388,7 @@ GAMES.connect4 = async function () {
 
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
-  const qs = pick(window.QUESTIONS.fortunes, Math.min(5, window.QUESTIONS.fortunes.length));
+  const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
   for (let n = 0; n < qs.length; n++) {
     const q = qs[n], A = q.answers.slice().sort((a, b) => b.n - a.n);
     stage.innerHTML = `<div class="cd">
@@ -1411,7 +1435,7 @@ function normBlank(s) {
   return t;
 }
 GAMES.blankety = async function () {
-  const prompts = pick(window.QUESTIONS.blankety, Math.min(6, window.QUESTIONS.blankety.length));
+  const prompts = freshPick('blankety', window.QUESTIONS.blankety, 6);
   for (let n = 0; n < prompts.length; n++) {
     const pr = prompts[n];
     const shown = esc(pr).replace('___', '<span class="blank">BLANK</span>');
@@ -1476,7 +1500,7 @@ function hangTurn(side, used, seconds) {
   });
 }
 GAMES.hangman = async function () {
-  const words = pick(window.QUESTIONS.hangman, Math.min(6, window.QUESTIONS.hangman.length)).map((w) => String(w).toUpperCase().replace(/[^A-Z ]/g, '').trim());
+  const words = freshPick('hangman', window.QUESTIONS.hangman, 6).map((w) => String(w).toUpperCase().replace(/[^A-Z ]/g, '').trim());
   const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
   const MAX = 8; let turn = rand(order.length);
   for (let n = 0; n < words.length; n++) {
@@ -1526,7 +1550,7 @@ GAMES.hangman = async function () {
 
 /* ---------------- GUESS THE COUNTRY ---------------- */
 GAMES.country = async function () {
-  const cs = pick(window.QUESTIONS.countries, Math.min(6, window.QUESTIONS.countries.length));
+  const cs = freshPick('country', window.QUESTIONS.countries, 6);
   const PTS = [100, 80, 60, 40, 20];
   for (let n = 0; n < cs.length; n++) {
     const c = cs[n], names = [c.name, ...(c.alt || [])];
@@ -1588,9 +1612,17 @@ function chairAnswer(side, opts, title) {
 }
 GAMES.mastermind = async function () {
   const Q = window.QUESTIONS;
-  const pool = shuffle([...(Q.mastermind || []), ...Q.chase, ...Q.millionaire.map((q) => ({ q: q.q, a: q.a.slice(0, 3) }))]);
+  const all = [...(Q.mastermind || []), ...Q.chase, ...Q.millionaire.map((q) => ({ q: q.q, a: q.a.slice(0, 3) }))];
+  const uniq = [...new Map(all.map((x) => [x.q, x])).values()];
+  const mmSeen = seenGet('mastermind');
+  let pool = [...shuffle(uniq.filter((x) => !mmSeen.has(itemId(x)))), ...shuffle(uniq.filter((x) => mmSeen.has(itemId(x))))];
   let qi = 0;
-  const nextQ = () => pool[qi++ % pool.length];
+  const nextQ = () => {
+    const x = pool[qi++ % pool.length];
+    if (mmSeen.size >= uniq.length) mmSeen.clear();
+    mmSeen.add(itemId(x)); seenSave('mastermind', mmSeen);
+    return x;
+  };
   const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
   const SECS = 60;
   for (let t = 0; t < order.length; t++) {

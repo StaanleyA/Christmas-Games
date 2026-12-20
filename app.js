@@ -286,10 +286,12 @@ function refreshPhones() { for (const p of H.players.values()) sendView(p); }
 function setView(fn) { H.viewFn = fn; refreshPhones(); }
 
 /* ---------- controls (TV buttons + captain's phone + keyboard) ---------- */
-function setControls(list) {
+function setControls(list, opts = {}) {
   H.controls = list || [];
   const el = $('#tvBottom');
-  if (el) {
+  if (el && opts.tv === false) {
+    el.innerHTML = H.controls.length ? '<span class="hint">Click a game above, or the captain 👑 picks one on their phone</span>' : '';
+  } else if (el) {
     el.innerHTML = H.controls.map((c, i) => `<button class="btn ${i === 0 ? '' : 'ghost'}" data-c="${esc(c.id)}">${esc(c.label)}</button>`).join('')
       + (H.controls.length ? `<span class="hint">Space = ${esc(H.controls[0].label)} · captain can also press it on their phone</span>` : '');
     el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => triggerControl(b.dataset.c); });
@@ -302,6 +304,7 @@ function triggerControl(id) {
 }
 function onTvKey(e) {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (H.view === 'lobby') return;
   if ((e.key === ' ' || e.key === 'Enter') && H.controls[0]) { e.preventDefault(); triggerControl(H.controls[0].id); }
   else if (/^[1-9]$/.test(e.key) && H.controls[+e.key - 1]) triggerControl(H.controls[+e.key - 1].id);
 }
@@ -429,6 +432,18 @@ const GAME_LIST = [
     how: ['Find the hidden 5-letter word. The first letter is given.', 'Buzz, then type a guess. 🟥 = right letter, right spot. 🟡 = in the word, wrong spot.', 'Fewer guesses means more points. Whoever guessed wrong sits out the next guess.'] },
   { id: 'countdown', name: 'Countdown', ico: '⏱️', desc: 'Letters & numbers', c1: '#0F1A33',
     how: ['Letters round: the captain picks 9 letters, then everyone types their longest word.', 'Numbers round: use the numbers to hit the target, with the keypad on your phone.', 'The last round is the Conundrum: buzz in to unscramble a 9-letter word.'] },
+  { id: 'price', name: 'Price is Right', ico: '🏷️', desc: 'Guess the price', c1: '#1F6B66',
+    how: ['An item appears on the TV. Everyone types their guess at its price on their phone.', 'Closest WITHOUT going over wins 100 points. A spot-on guess wins 100 more.', 'Within 10% (and not over) still gets 40.'] },
+  { id: 'pointless', name: 'Pointless', ico: '⭕', desc: 'The obscure answer wins', c1: '#2E4C8C',
+    how: ['We asked 100 people a question. Type an answer on your phone.', 'The FEWER people who gave your answer, the better. A pointless answer (0) scores 150.', 'A wrong answer scores nothing.'] },
+  { id: 'onepct', name: 'The 1% Club', ico: '🧠', desc: 'Logic, not knowledge', c1: '#3A4250',
+    how: ['Puzzles start easy (90% of people get it right) and end at the 1% question.', 'Get one wrong and you are OUT for the rest of the game.', 'Harder questions are worth more. Survive to the end for a 150 bonus.'] },
+  { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
+    how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
+  { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
+    how: ['We asked 100 people a question. Type the answer you think most people gave.', 'You score one point for every person who gave the same answer.', 'Aim for the top answer!'] },
+  { id: 'blankety', name: 'Blankety Blank', ico: '✏️', desc: 'Fill in the blank', c1: '#2E4C8C',
+    how: ['A sentence with a BLANK appears on the TV. Fill it in on your phone.', 'You score 50 points for every other player who wrote the same thing as you.', 'Think like your family!'] },
 ];
 
 function renderLobby() {
@@ -494,7 +509,7 @@ function renderLobby() {
   }
   stage.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => runGame(b.dataset.g); });
 
-  setControls(ps.length ? GAME_LIST.map((g) => ({ id: g.id, label: g.ico + ' ' + g.name })) : []);
+  setControls(ps.length ? GAME_LIST.map((g) => ({ id: g.id, label: g.ico + ' ' + g.name })) : [], { tv: false });
   H.onControl = (id) => runGame(id);
   renderScorebar();
   refreshPhones();
@@ -1060,6 +1075,333 @@ GAMES.countdown = async function () {
   await cdConundrum();
 };
 
+/* ---------------- shared helpers for the new games ---------------- */
+function matchEntry(guess, entries) {
+  const g = normAns(guess); if (!g) return -1;
+  let best = -1;
+  entries.forEach((e, i) => {
+    if (best >= 0) return;
+    const keys = [e.a, ...(e.alt || [])];
+    if (fuzzyMatch(guess, keys)) { best = i; return; }
+    for (const k of keys) { const t = normAns(k); if (t.length >= 4 && (g.includes(t) || (g.length >= 4 && t.includes(g)))) { best = i; return; } }
+  });
+  return best;
+}
+const money = (v) => '£' + (v >= 100 ? Math.round(v).toLocaleString('en-GB') : v.toFixed(2));
+
+/* ---------------- THE PRICE IS RIGHT ---------------- */
+GAMES.price = async function () {
+  const items = pick(window.QUESTIONS.price, Math.min(8, window.QUESTIONS.price.length));
+  for (let n = 0; n < items.length; n++) {
+    const it = items[n];
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Item ${n + 1} of ${items.length}</div>
+      <div style="font-size:7em;line-height:1" class="pop">${esc(it.emoji)}</div>
+      <div class="title">${esc(it.name)}</div><div class="subtitle" style="margin:0">${esc(it.desc || '')}</div>
+      <div id="pr"></div>
+      <div style="width:min(70vw,46em)" id="cdtimer">${timerHTML()}</div><div class="locked" id="locked"></div><div class="results" id="cdres"></div></div>`;
+    setView(() => ({ screen: 'wait', title: `${it.emoji} ${it.name}`, msg: 'Get your guess ready…' }));
+    await sleep(1500);
+    const elig = connectedPids();
+    lockedChips(elig, null);
+    const answers = await collect({
+      seconds: 25, eligible: elig, lockedMsg: 'Guess locked in',
+      view: () => ({ screen: 'text', title: `${it.emoji} ${it.name}: how much?`, maxLen: 10, numeric: true, placeholder: '£' }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = ''; $('.cd').classList.add('done');
+    const price = it.price;
+    const rows = elig.map((pid) => {
+      const v = parseFloat(String(answers.get(pid)?.value ?? '').replace(/[£,\s]/g, ''));
+      return { pid, v: isFinite(v) && v >= 0 ? v : null };
+    });
+    const under = rows.filter((r) => r.v !== null && r.v <= price + 0.001);
+    const bestUnder = under.length ? Math.max(...under.map((r) => r.v)) : null;
+    for (const r of rows) {
+      r.pts = 0;
+      if (r.v === null) { r.note = 'no guess'; continue; }
+      const exact = Math.abs(r.v - price) < Math.max(0.01, price * 0.005);
+      if (r.v > price + 0.001) r.note = 'over';
+      else r.note = exact ? 'spot on!' : money(price - r.v) + ' under';
+      if (bestUnder !== null && r.v === bestUnder) r.pts = 100 + (exact ? 100 : 0);
+      else if (r.v <= price && r.v >= price * 0.9) r.pts = 40;
+      if (r.pts) awardEach(r.pid, r.pts);
+    }
+    rows.sort((a, b) => (b.pts - a.pts) || ((a.v ?? 1e9) - (b.v ?? 1e9)));
+    $('#pr').innerHTML = `<div class="target pop">${money(price)}</div>`;
+    $('#cdres').innerHTML = rows.map((r) => `<div class="res ${r.pts ? '' : 'bad'} pop"><div>${pname(r.pid)}</div><div><span class="w">${r.v === null ? '-' : money(r.v)}</span><span class="why">${esc(r.note)}</span></div><div class="s">${r.pts} pts</div></div>`).join('')
+      + (bestUnder === null ? '<div class="subtitle">Everyone went over! No winner.</div>' : '');
+    if (bestUnder !== null) SFX.good(); else SFX.bad();
+    setView((p) => { const r = rows.find((x) => x.pid === p.pid); return { screen: 'wait', title: r && r.pts >= 100 ? `🏆 Closest! +${r.pts}` : r && r.pts ? `+${r.pts}` : r && r.note === 'over' ? '❌ You went over' : 'No points', msg: `Actual price: ${money(price)}` }; });
+    await waitControl([{ id: 'next', label: n < items.length - 1 ? 'Next item ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- POINTLESS ---------------- */
+GAMES.pointless = async function () {
+  const qs = pick(window.QUESTIONS.pointless, Math.min(5, window.QUESTIONS.pointless.length));
+  for (let n = 0; n < qs.length; n++) {
+    const q = qs[n];
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Question ${n + 1} of ${qs.length} · the LOWER the score, the better</div>
+      <div class="qbox pop" style="max-width:40em">${esc(q.q)}</div>
+      <div style="width:min(70vw,46em)" id="cdtimer">${timerHTML()}</div><div class="locked" id="locked"></div><div class="ptl" id="ptl"></div><div id="pex" class="subtitle"></div></div>`;
+    setView(() => ({ screen: 'wait', title: 'Pointless', msg: 'Think of an answer nobody else will…' }));
+    await sleep(1500);
+    const elig = connectedPids();
+    lockedChips(elig, null);
+    const answers = await collect({
+      seconds: 30, eligible: elig, lockedMsg: 'Answer locked in',
+      view: () => ({ screen: 'text', title: q.q, maxLen: 30, placeholder: 'An obscure answer' }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = '';
+    const rows = elig.map((pid) => {
+      const raw = String(answers.get(pid)?.value || '').trim();
+      const i = raw ? matchEntry(raw, q.answers) : -1;
+      const e = i >= 0 ? q.answers[i] : null;
+      const score = e ? e.n : 100;
+      const pts = e ? (e.n === 0 ? 150 : 100 - e.n) : 0;
+      return { pid, raw, e, score, pts };
+    }).sort((a, b) => a.score - b.score);
+    $('#ptl').innerHTML = rows.map((r, i) => `<div class="prow2"><div class="pn">${pname(r.pid)}</div><div class="pa">${r.e ? esc(r.e.a) : `<s>${esc(r.raw || 'no answer')}</s>`}</div>
+      <div class="pbar"><div id="pb${i}" style="height:100%"></div></div><div class="ps" id="ps${i}">100</div></div>`).join('');
+    await sleep(400);
+    // count down each score, like the show's column
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], bar = $('#pb' + i), num = $('#ps' + i);
+      if (!bar) continue;
+      bar.style.transition = 'height 1.4s linear'; bar.style.height = r.score + '%';
+      const t0 = performance.now();
+      await pend((done) => { const iv = setInterval(() => { const f = Math.min(1, (performance.now() - t0) / 1400); num.textContent = Math.round(100 - (100 - r.score) * f); if (f >= 1) { clearInterval(iv); done(); } }, 50); return () => clearInterval(iv); });
+      num.textContent = r.e ? (r.score === 0 ? 'POINTLESS!' : r.score) : '✕';
+      if (r.e && r.score === 0) SFX.good(); else if (!r.e) SFX.bad(); else SFX.reveal();
+      if (r.pts) awardEach(r.pid, r.pts);
+      await sleep(300);
+    }
+    const pointless = q.answers.filter((e) => e.n <= 1).map((e) => e.a);
+    $('#pex').innerHTML = pointless.length ? `Pointless (or nearly) answers: <b style="color:var(--gold)">${pointless.slice(0, 8).map(esc).join(', ')}</b>` : '';
+    setView((p) => { const r = rows.find((x) => x.pid === p.pid); return !r ? { screen: 'wait', title: '👀 Watch the TV' } : r.e ? { screen: 'wait', title: r.score === 0 ? '🎯 POINTLESS! +150' : `Score ${r.score}: +${r.pts}`, msg: r.e.a } : { screen: 'wait', title: '❌ Not a valid answer', msg: 'Scores 100 and no points' }; });
+    await waitControl([{ id: 'next', label: n < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- THE 1% CLUB ---------------- */
+GAMES.onepct = async function () {
+  const qs = window.QUESTIONS.onepct.slice().sort((a, b) => b.pct - a.pct);
+  const alive = new Set(connectedPids());
+  for (let n = 0; n < qs.length; n++) {
+    const q = qs[n], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
+    const elig = [...alive].filter((pid) => H.players.get(pid)?.connected);
+    if (!elig.length) break;
+    stage.innerHTML = `<div class="cd" style="justify-content:center">
+      <div class="pctbadge pop">The ${q.pct}% question</div>
+      <div class="subtitle" style="margin:0">${q.pct}% of people get this right · still in: ${elig.length}</div>
+      <div class="qbox" style="max-width:44em">${esc(q.q)}</div>
+      <div class="opts" style="width:min(100%,50em)">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABCD'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
+      <div style="width:min(70vw,50em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    lockedChips(elig, null);
+    setView((p) => (alive.has(p.pid) ? { screen: 'wait', title: `The ${q.pct}% question`, msg: 'Read it on the TV…' } : { screen: 'wait', title: "You're out", msg: 'Watch and see who makes the 1% Club!' }));
+    await sleep(2500);
+    const secs = q.pct <= 10 ? 45 : 30;
+    const answers = await collect({
+      seconds: secs, eligible: elig,
+      view: () => ({ screen: 'choice', title: `The ${q.pct}% question`, options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t })) }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    banner('<span class="y">Answers locked…</span>'); await sleep(1500);
+    for (const [pid, a] of answers) { const who = $(`#opt${a.value} .who`), p = H.players.get(pid); if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`); }
+    opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    const out = [];
+    for (const pid of elig) {
+      if (answers.get(pid)?.value === correct) awardEach(pid, 110 - q.pct);
+      else { alive.delete(pid); out.push(pid); }
+    }
+    const stillIn = elig.filter((pid) => alive.has(pid));
+    if (out.length) SFX.bad(); else SFX.good();
+    banner(`${stillIn.length ? `<span class="g">✅ Still in: ${stillIn.map(pname).join(', ')}</span>` : '<span class="r">Everyone is out!</span>'}${out.length ? ` &nbsp; <span class="r">❌ Out: ${out.map(pname).join(', ')}</span>` : ''}`);
+    setView((p) => (stillIn.includes(p.pid) ? { screen: 'wait', title: '✅ Still in!', msg: `+${110 - q.pct} points` } : out.includes(p.pid) ? { screen: 'wait', title: "❌ You're out", msg: `The answer was ${'ABCD'[correct]}: ${opts[correct]}` } : { screen: 'wait', title: "You're out", msg: 'Watch the TV' }));
+    const last = n === qs.length - 1 || !stillIn.length;
+    await waitControl([{ id: 'next', label: last ? 'Finish ▶' : `Next: the ${qs[n + 1].pct}% question ▶` }]);
+    if (!stillIn.length) break;
+  }
+  const club = [...alive].filter((pid) => H.players.has(pid));
+  if (club.length) {
+    club.forEach((pid) => awardEach(pid, 150));
+    stage.innerHTML = `<div class="center"><div class="pctbadge pop">Welcome to the 1% Club</div><div class="title">${club.map(pname).join(', ')}</div><div class="subtitle">+150 bonus points each</div></div>`;
+    SFX.good();
+    setView((p) => (club.includes(p.pid) ? { screen: 'wait', title: "🧠 You're in the 1% Club!", msg: '+150 bonus' } : { screen: 'wait', title: '👀 Watch the TV' }));
+    await waitControl([{ id: 'next', label: 'See results ▶' }]);
+  }
+};
+
+/* ---------------- CONNECT 4 ---------------- */
+function c4Win(b, r, c, who) {
+  const R = b.length, C = b[0].length;
+  for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    const cells = [[r, c]];
+    for (const s of [1, -1]) {
+      let rr = r + dr * s, cc = c + dc * s;
+      while (rr >= 0 && rr < R && cc >= 0 && cc < C && b[rr][cc] === who) { cells.push([rr, cc]); rr += dr * s; cc += dc * s; }
+    }
+    if (cells.length >= 4) return cells;
+  }
+  return null;
+}
+const C4_COLORS = ['#C9A84C', '#E8ECF3'];
+const C4_NAMES = ['Gold', 'White'];
+function pickColumn(side, full, seconds, discIdx) {
+  return pend((done) => {
+    H.viewFn = (p) => (side.members.includes(p.pid)
+      ? { screen: 'cols', title: 'Your turn: pick a column', full, color: C4_COLORS[discIdx], colorName: C4_NAMES[discIdx] }
+      : { screen: 'wait', title: `${side.name}'s turn`, msg: 'Watch the TV' });
+    refreshPhones();
+    H.inputHandler = (p, d) => { const v = +d.value; if (d.kind === 'answer' && side.members.includes(p.pid) && v >= 0 && v < full.length && !full[v]) done(v); };
+    const stop = runTimer(seconds, () => done(null));
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+async function c4Match(S, m, M) {
+  const R = 6, C = 7, b = Array.from({ length: R }, () => Array(C).fill(null));
+  let turn = rand(2);
+  stage.innerHTML = `<div class="cd">
+    <div class="subtitle" style="margin:0">Match ${m} of ${M}</div>
+    <div class="title" style="font-size:1.8em"><span style="color:${C4_COLORS[0]}">● ${esc(S[0].name)}</span> &nbsp;vs&nbsp; <span style="color:${C4_COLORS[1]}">● ${esc(S[1].name)}</span></div>
+    <div class="c4" id="c4"></div><div style="width:min(60vw,36em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+  const draw = (win) => {
+    const ws = new Set((win || []).map(([r, c]) => r + ',' + c));
+    $('#c4').innerHTML = b.map((row, r) => row.map((v, c) => `<div class="c4cell"><div class="disc ${v === null ? '' : 'on'} ${ws.has(r + ',' + c) ? 'win' : ''}" style="${v === null ? '' : 'background:' + C4_COLORS[v]}"></div></div>`).join('')).join('');
+  };
+  draw();
+  for (let move = 0; move < R * C; move++) {
+    const side = S[turn];
+    banner(`<span style="color:${C4_COLORS[turn]}">●</span> ${esc(side.name)}'s turn`);
+    const full = b[0].map((x) => x !== null);
+    let col = await pickColumn(side, full, 30, turn);
+    if (col === null) { const open = full.map((f, i) => (f ? -1 : i)).filter((i) => i >= 0); col = open[rand(open.length)]; }
+    let r = R - 1; while (b[r][col] !== null) r--;
+    b[r][col] = turn; SFX.reveal(); draw();
+    const w = c4Win(b, r, col, turn);
+    if (w) {
+      draw(w); SFX.good();
+      banner(`🎉 <span class="y">${esc(side.name)}</span> wins! (+200)`);
+      setView((p) => (side.members.includes(p.pid) ? { screen: 'wait', title: '🎉 You won!', msg: '+200' } : { screen: 'wait', title: `${side.name} won`, msg: '' }));
+      await waitControl([{ id: 'next', label: m < M ? 'Next match ▶' : 'See results ▶' }]);
+      return side;
+    }
+    turn = 1 - turn;
+  }
+  banner("It's a draw! (+100 each)");
+  setView(() => ({ screen: 'wait', title: "It's a draw", msg: '' }));
+  await waitControl([{ id: 'next', label: m < M ? 'Next match ▶' : 'See results ▶' }]);
+  return null;
+}
+GAMES.connect4 = async function () {
+  const queue = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  if (queue.length < 2) {
+    stageMsg('Connect 4 needs at least 2 players (or 2 teams)', 'Get someone else to join, then try again.');
+    await waitControl([{ id: 'next', label: 'Back ▶' }]);
+    return;
+  }
+  const M = queue.length - 1;
+  let champ = queue.shift();
+  for (let m = 1; m <= M; m++) {
+    const chall = queue.shift();
+    const S = rand(2) ? [champ, chall] : [chall, champ];
+    const res = await c4Match(S, m, M);
+    if (!res) { awardSide(champ.id, 100); awardSide(chall.id, 100); queue.push(chall); }
+    else { awardSide(res.id, 200); const loser = res === champ ? chall : champ; champ = res; queue.push(loser); }
+  }
+};
+
+/* ---------------- FAMILY FORTUNES ---------------- */
+GAMES.fortunes = async function () {
+  const qs = pick(window.QUESTIONS.fortunes, Math.min(5, window.QUESTIONS.fortunes.length));
+  for (let n = 0; n < qs.length; n++) {
+    const q = qs[n], A = q.answers.slice().sort((a, b) => b.n - a.n);
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Round ${n + 1} of ${qs.length} · We asked 100 people…</div>
+      <div class="qbox pop" style="max-width:40em">${esc(q.q)}</div>
+      <div class="ffboard">${A.map((e, i) => `<div class="ffrow" id="ff${i}"><span class="ffn">${i + 1}</span><span class="ffa"></span><span class="ffw"></span><span class="ffs"></span></div>`).join('')}</div>
+      <div style="width:min(60vw,40em)" id="cdtimer">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    setView(() => ({ screen: 'wait', title: 'Family Fortunes', msg: 'We asked 100 people…' }));
+    await sleep(1500);
+    const elig = connectedPids();
+    lockedChips(elig, null);
+    const answers = await collect({
+      seconds: 25, eligible: elig, lockedMsg: 'Answer locked in',
+      view: () => ({ screen: 'text', title: q.q, maxLen: 30, placeholder: 'Most popular answer' }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = '';
+    const hits = A.map(() => []), misses = [], res = {};
+    for (const pid of elig) {
+      const raw = String(answers.get(pid)?.value || '').trim();
+      const i = raw ? matchEntry(raw, A) : -1;
+      if (i >= 0) { hits[i].push(pid); awardEach(pid, A[i].n); res[pid] = A[i]; } else misses.push({ pid, raw });
+    }
+    const reveal = (i, who) => {
+      const row = $('#ff' + i); if (!row) return;
+      row.classList.add('open', 'pop');
+      row.querySelector('.ffa').textContent = A[i].a;
+      row.querySelector('.ffs').textContent = A[i].n;
+      if (who && who.length) row.querySelector('.ffw').textContent = who.map((pid) => H.players.get(pid)?.name || '?').join(', ');
+    };
+    for (let i = A.length - 1; i >= 0; i--) if (hits[i].length) { reveal(i, hits[i]); SFX.good(); await sleep(900); }
+    if (misses.length) { SFX.bad(); banner(`<span class="r">✕ ${misses.map((m) => `${pname(m.pid)} (“${esc(m.raw || '-')}”)`).join(', ')}</span>`); }
+    await sleep(1200);
+    for (let i = A.length - 1; i >= 0; i--) if (!hits[i].length) { reveal(i); await sleep(450); }
+    setView((p) => { const e = res[p.pid]; return e ? { screen: 'wait', title: `✅ ${e.a}`, msg: `${e.n} people said that: +${e.n}` } : { screen: 'wait', title: '✕ Not on the board', msg: `Top answer: ${A[0].a}` }; });
+    await waitControl([{ id: 'next', label: n < qs.length - 1 ? 'Next round ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- BLANKETY BLANK ---------------- */
+function normBlank(s) {
+  let t = String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]/g, ' ').replace(/\b(the|a|an|some|my|his|her)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.split(' ').map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)).join(' ');
+  return t;
+}
+GAMES.blankety = async function () {
+  const prompts = pick(window.QUESTIONS.blankety, Math.min(6, window.QUESTIONS.blankety.length));
+  for (let n = 0; n < prompts.length; n++) {
+    const pr = prompts[n];
+    const shown = esc(pr).replace('___', '<span class="blank">BLANK</span>');
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Round ${n + 1} of ${prompts.length} · match what everyone else writes!</div>
+      <div class="qbox pop" style="max-width:44em;font-size:1.9em">${shown}</div>
+      <div style="width:min(60vw,40em)" id="cdtimer">${timerHTML()}</div><div class="locked" id="locked"></div><div class="bbgroups" id="bb"></div><div class="banner" id="banner"></div></div>`;
+    setView(() => ({ screen: 'wait', title: 'Blankety Blank', msg: 'Read the sentence on the TV…' }));
+    await sleep(2000);
+    const elig = connectedPids();
+    lockedChips(elig, null);
+    const answers = await collect({
+      seconds: 30, eligible: elig, lockedMsg: 'Answer locked in',
+      view: () => ({ screen: 'text', title: pr.replace('___', '______'), maxLen: 24, placeholder: 'Fill in the blank' }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = '';
+    const groups = [];
+    for (const pid of elig) {
+      const raw = String(answers.get(pid)?.value || '').trim();
+      const key = normBlank(raw);
+      if (!key) continue;
+      let g = groups.find((x) => x.key === key || (key.length > 4 && lev(x.key, key) <= 1));
+      if (!g) { g = { key, label: raw, pids: [] }; groups.push(g); }
+      g.pids.push(pid);
+    }
+    groups.sort((a, b) => b.pids.length - a.pids.length);
+    const res = {};
+    for (const g of groups) for (const pid of g.pids) { const pts = 50 * (g.pids.length - 1); res[pid] = pts; if (pts) awardEach(pid, pts); }
+    $('#bb').innerHTML = groups.map((g) => `<div class="bbg ${g.pids.length > 1 ? 'hit' : ''} pop"><div class="bbw">${esc(g.label)}</div><div class="bbn">${g.pids.map(pname).join(', ')}</div>${g.pids.length > 1 ? `<div class="bbp">+${50 * (g.pids.length - 1)} each</div>` : ''}</div>`).join('') || '<div class="subtitle">No answers!</div>';
+    const matched = groups.filter((g) => g.pids.length > 1).length;
+    if (matched) SFX.good(); else SFX.bad();
+    banner(matched ? '' : '<span class="r">No matches this time!</span>');
+    setView((p) => (res[p.pid] ? { screen: 'wait', title: `🎉 Matched! +${res[p.pid]}`, msg: '' } : { screen: 'wait', title: 'No match', msg: 'Nobody wrote the same as you' }));
+    await waitControl([{ id: 'next', label: n < prompts.length - 1 ? 'Next round ▶' : 'See results ▶' }]);
+  }
+};
+
 /* =====================================================================
    PLAYER (PHONE)
    ===================================================================== */
@@ -1177,13 +1519,19 @@ function drawMain(v) {
   } else if (v.screen === 'text') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>
       ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}
-      <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
+      <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" ${v.numeric ? 'inputmode="decimal"' : ''} autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
       <button class="btn green" id="tgo" style="font-size:1.3em;padding:.7em">Submit</button>`;
     const inp = $('#tin');
     const go = () => { const val = v.upper ? inp.value.toUpperCase() : inp.value; sendInput({ kind: 'answer', value: val.trim() }); localLocked('Sent ✓'); };
     $('#tgo').onclick = go;
     inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+  } else if (v.screen === 'cols') {
+    const full = v.full || [];
+    m.innerHTML = `<h2>${esc(v.title)}</h2><p>You are <b style="color:${esc(v.color)}">● ${esc(v.colorName)}</b></p>
+      <div class="colpad">${full.map((f, i) => `<button data-c="${i}" ${f ? 'disabled' : ''}>${i + 1}<span>▼</span></button>`).join('')}</div>`;
+    try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* ignore */ }
+    m.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.c }); localLocked('Dropped ✓'); }; });
   } else if (v.screen === 'numbers') {
     drawNumbersPad(m, v.nums || [], v.target);
   } else {

@@ -99,3 +99,109 @@ window.QUESTIONS = {
     "MISTLETOE", "ADVENTURE", "CELEBRATE", "TELEPHONE", "SPRINKLES",
   ],
 };
+
+// =====================================================================
+//  NEW GAMES. All numbers below are made up or approximate; edit freely.
+// =====================================================================
+
+// PRICE IS RIGHT: approximate UK prices in £. Check and update before playing!
+window.QUESTIONS.price = [
+  { emoji: "🥛", name: "4 pints of semi-skimmed milk", desc: "Supermarket own brand", price: 1.55 },
+  { emoji: "🍞", name: "Large white sliced loaf", desc: "800g, supermarket", price: 1.40 },
+  { emoji: "🦃", name: "Frozen whole turkey", desc: "About 5kg, supermarket", price: 25 },
+  { emoji: "🎄", name: "6ft real Christmas tree", desc: "Nordmann fir, garden centre", price: 55 },
+  { emoji: "🍫", name: "Big tub of Christmas chocolates", desc: "About 600g", price: 6 },
+  { emoji: "⛽", name: "1 litre of unleaded petrol", desc: "UK average", price: 1.35 },
+  { emoji: "🎬", name: "One adult cinema ticket", desc: "UK average, evening", price: 8.50 },
+  { emoji: "📮", name: "One first class stamp", desc: "Royal Mail", price: 1.70 },
+  { emoji: "🍗", name: "Fried chicken family bucket", desc: "10 pieces", price: 19 },
+  { emoji: "☕", name: "Large latte", desc: "High-street coffee chain", price: 3.80 },
+  { emoji: "🍚", name: "10kg bag of basmati rice", desc: "Supermarket", price: 18 },
+  { emoji: "📺", name: "55-inch 4K smart TV", desc: "Mid-range brand", price: 450 },
+];
+
+// POINTLESS: "n" = how many of 100 people gave that answer (0 = pointless!). Made up.
+window.QUESTIONS.pointless = [
+  { q: "Name a country beginning with the letter M", answers: [
+    { a: "Mexico", n: 45 }, { a: "Morocco", n: 20 }, { a: "Malta", n: 18 }, { a: "Malaysia", n: 12 }, { a: "Madagascar", n: 10 },
+    { a: "Monaco", n: 8 }, { a: "Mauritius", n: 7 }, { a: "Mali", n: 6 }, { a: "Maldives", n: 6 }, { a: "Mongolia", n: 5 },
+    { a: "Mozambique", n: 4 }, { a: "Myanmar", n: 3, alt: ["Burma"] }, { a: "Malawi", n: 3 }, { a: "Moldova", n: 2 }, { a: "Montenegro", n: 2 },
+    { a: "Mauritania", n: 1 }, { a: "Micronesia", n: 0 }, { a: "Marshall Islands", n: 0 } ] },
+  { q: "Name one of Santa's reindeer (not Rudolph)", answers: [
+    { a: "Dasher", n: 30 }, { a: "Dancer", n: 25 }, { a: "Cupid", n: 22 }, { a: "Prancer", n: 20 }, { a: "Vixen", n: 18 },
+    { a: "Comet", n: 15 }, { a: "Blitzen", n: 12 }, { a: "Donner", n: 8, alt: ["Donder"] } ] },
+  { q: "Name a London Underground line", answers: [
+    { a: "Central", n: 40 }, { a: "Northern", n: 35 }, { a: "Victoria", n: 30 }, { a: "Circle", n: 30 }, { a: "Jubilee", n: 28 },
+    { a: "Piccadilly", n: 25 }, { a: "District", n: 22 }, { a: "Elizabeth", n: 18 }, { a: "Bakerloo", n: 15 }, { a: "Metropolitan", n: 12 },
+    { a: "Hammersmith & City", n: 6, alt: ["Hammersmith and City", "Hammersmith"] }, { a: "Waterloo & City", n: 3, alt: ["Waterloo and City", "Waterloo"] } ] },
+  { q: "Name one of Nigeria's 36 states", answers: [
+    { a: "Lagos", n: 60 }, { a: "Ogun", n: 15 }, { a: "Oyo", n: 14 }, { a: "Kano", n: 12 }, { a: "Rivers", n: 10 }, { a: "Enugu", n: 9 },
+    { a: "Anambra", n: 8 }, { a: "Delta", n: 8 }, { a: "Edo", n: 7 }, { a: "Imo", n: 6 }, { a: "Kaduna", n: 6 }, { a: "Ondo", n: 5 },
+    { a: "Osun", n: 4 }, { a: "Abia", n: 4 }, { a: "Ekiti", n: 3 }, { a: "Cross River", n: 3 }, { a: "Akwa Ibom", n: 3 }, { a: "Benue", n: 2 },
+    { a: "Plateau", n: 2 }, { a: "Borno", n: 2 }, { a: "Kwara", n: 2 }, { a: "Bayelsa", n: 2 }, { a: "Adamawa", n: 1 }, { a: "Ebonyi", n: 1 },
+    { a: "Kogi", n: 1 }, { a: "Niger", n: 1 }, { a: "Sokoto", n: 1 }, { a: "Bauchi", n: 1 }, { a: "Katsina", n: 1 }, { a: "Gombe", n: 0 },
+    { a: "Jigawa", n: 0 }, { a: "Kebbi", n: 0 }, { a: "Nasarawa", n: 0 }, { a: "Taraba", n: 0 }, { a: "Yobe", n: 0 }, { a: "Zamfara", n: 0 } ] },
+  { q: "Name a planet in our solar system (not Earth)", answers: [
+    { a: "Mars", n: 50 }, { a: "Jupiter", n: 40 }, { a: "Saturn", n: 35 }, { a: "Venus", n: 25 }, { a: "Mercury", n: 20 },
+    { a: "Neptune", n: 15 }, { a: "Uranus", n: 12 } ] },
+  { q: "Name an actor who has played James Bond in a film", answers: [
+    { a: "Daniel Craig", n: 50, alt: ["Craig"] }, { a: "Sean Connery", n: 45, alt: ["Connery"] }, { a: "Roger Moore", n: 35, alt: ["Moore"] },
+    { a: "Pierce Brosnan", n: 30, alt: ["Brosnan"] }, { a: "Timothy Dalton", n: 8, alt: ["Dalton"] }, { a: "George Lazenby", n: 2, alt: ["Lazenby"] },
+    { a: "David Niven", n: 0, alt: ["Niven"] } ] },
+  { q: "Name a colour of the rainbow", answers: [
+    { a: "Red", n: 50 }, { a: "Blue", n: 45 }, { a: "Green", n: 40 }, { a: "Orange", n: 35 }, { a: "Yellow", n: 35 },
+    { a: "Violet", n: 15 }, { a: "Indigo", n: 10 } ] },
+];
+
+// 1% CLUB: "pct" = share of people expected to get it right. Correct answer FIRST.
+window.QUESTIONS.onepct = [
+  { pct: 90, q: "What comes next? 2, 4, 6, 8, …", a: ["10", "9", "12", "16"] },
+  { pct: 80, q: "Which word can you make by rearranging the letters of LISTEN?", a: ["SILENT", "LENTIL", "STOLEN", "LINENS"] },
+  { pct: 70, q: "A £20 jumper is reduced by 25%. What does it cost now?", a: ["£15", "£5", "£16", "£18"] },
+  { pct: 60, q: "In a race, you overtake the person in 2nd place. What position are you in now?", a: ["2nd", "1st", "3rd", "Last"] },
+  { pct: 50, q: "How many months of the year have 28 days?", a: ["12", "1", "2", "11"] },
+  { pct: 40, q: "What is half of a quarter?", a: ["An eighth", "A half", "A sixth", "A quarter"] },
+  { pct: 30, q: "What comes next? 1, 1, 2, 3, 5, 8, …", a: ["13", "11", "10", "16"] },
+  { pct: 20, q: "A bat and a ball cost £1.10 in total. The bat costs £1 more than the ball. How much is the ball?", a: ["5p", "10p", "1p", "15p"] },
+  { pct: 10, q: "5 machines take 5 minutes to make 5 widgets. How long do 100 machines take to make 100 widgets?", a: ["5 minutes", "100 minutes", "20 minutes", "1 minute"] },
+  { pct: 5, q: "A clock shows 3:15. What is the angle between the hour hand and the minute hand?", a: ["7.5°", "0°", "15°", "22.5°"] },
+  { pct: 1, q: "What letter comes next? O, T, T, F, F, S, S, E, …", a: ["N", "T", "E", "O"] },
+];
+
+// FAMILY FORTUNES: "We asked 100 people…". Numbers made up. "alt" = other accepted wordings.
+window.QUESTIONS.fortunes = [
+  { q: "Name something you'd find in a Christmas stocking", answers: [
+    { a: "Chocolate", n: 30, alt: ["Chocolates", "Selection box"] }, { a: "Satsuma", n: 20, alt: ["Orange", "Clementine", "Tangerine"] },
+    { a: "Socks", n: 14 }, { a: "Toy", n: 12, alt: ["Toys"] }, { a: "Sweets", n: 10, alt: ["Candy"] }, { a: "Money", n: 6, alt: ["Cash", "Coins"] } ] },
+  { q: "Name something people do on Boxing Day", answers: [
+    { a: "Eat leftovers", n: 28, alt: ["Leftovers", "Eat"] }, { a: "Go shopping", n: 24, alt: ["Shopping", "Sales"] },
+    { a: "Watch football", n: 16, alt: ["Football"] }, { a: "Go for a walk", n: 12, alt: ["Walk"] }, { a: "Sleep", n: 10, alt: ["Nap", "Rest"] },
+    { a: "Visit family", n: 6, alt: ["Family"] } ] },
+  { q: "Name a popular Christmas film", answers: [
+    { a: "Home Alone", n: 35 }, { a: "Elf", n: 22 }, { a: "The Grinch", n: 12, alt: ["Grinch"] }, { a: "Love Actually", n: 10 },
+    { a: "Miracle on 34th Street", n: 6, alt: ["Miracle"] }, { a: "The Polar Express", n: 5, alt: ["Polar Express"] } ] },
+  { q: "Name something you'd find at a Nigerian party", answers: [
+    { a: "Jollof rice", n: 40, alt: ["Jollof"] }, { a: "Music", n: 18, alt: ["DJ", "Afrobeats"] }, { a: "Small chops", n: 12, alt: ["Puff puff"] },
+    { a: "Aso ebi", n: 10, alt: ["Asoebi", "Matching outfits"] }, { a: "Dancing", n: 8, alt: ["Dance"] }, { a: "Spraying money", n: 6, alt: ["Money", "Spraying"] } ] },
+  { q: "Name something people make a New Year's resolution about", answers: [
+    { a: "Exercise", n: 30, alt: ["Gym", "Fitness", "Get fit"] }, { a: "Diet", n: 25, alt: ["Lose weight", "Eat healthy", "Weight"] },
+    { a: "Quit smoking", n: 12, alt: ["Smoking"] }, { a: "Save money", n: 10, alt: ["Money", "Saving"] }, { a: "Drink less", n: 8, alt: ["Alcohol", "Drinking"] },
+    { a: "Read more", n: 5, alt: ["Reading", "Books"] } ] },
+  { q: "Name something that's red", answers: [
+    { a: "Santa's suit", n: 22, alt: ["Santa", "Father Christmas"] }, { a: "Fire engine", n: 20, alt: ["Fire truck"] }, { a: "Apple", n: 15 },
+    { a: "Strawberry", n: 12 }, { a: "Rose", n: 10 }, { a: "Post box", n: 8, alt: ["Postbox", "Letter box"] }, { a: "Tomato", n: 7 } ] },
+];
+
+// BLANKETY BLANK: everyone fills the blank; you score for matching other players. Use ___ for the blank.
+window.QUESTIONS.blankety = [
+  "Grandad was so tired after Christmas dinner, he fell asleep in the ___.",
+  "Santa got stuck in the chimney because he ate too many ___.",
+  "Mum's secret ingredient in her jollof rice is ___.",
+  "The worst Christmas present ever is a pair of ___.",
+  "I knew the party was a success when Uncle started dancing on the ___.",
+  "The reindeer went on strike because Santa forgot to give them ___.",
+  "My New Year's resolution is to stop eating ___.",
+  "Auntie always brings ___ to every family party.",
+  "The elves got caught stealing ___ from the workshop.",
+  "The best thing about Boxing Day is the ___.",
+];

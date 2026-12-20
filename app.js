@@ -425,7 +425,7 @@ const GAME_LIST = [
   { id: 'millionaire', name: 'Millionaire', ico: '💰', desc: '10 questions to £1M', c1: '#2E4C8C',
     how: ['A question and four answers appear on the TV. Everyone picks A, B, C or D on their phone, at the same time.', 'Questions get harder and are worth more as you climb. Faster answers score bonus points.', 'Everyone has 4 lifelines, each once per game: 50:50, Phone a Friend (+20 seconds), Ask the Audience, and Pass (skip the question for half points).'] },
   { id: 'chase', name: 'The Chase', ico: '😈', desc: 'Outrun the Chaser', c1: '#1E2761',
-    how: ['Everyone starts 3 steps ahead of the Chaser.', 'Answer right to move one step towards HOME. When the Chaser gets one right, it moves one step closer.', 'Reach HOME first for the most points. If the Chaser lands on you, you are CAUGHT.'] },
+    how: ['KNOCKOUT: every round, everyone starts 3 steps ahead of the Chaser. Answer right to step towards HOME (+50 points). If the Chaser gets it right, it steps closer.', 'Reach HOME to be safe (+100). If the Chaser catches you, you are OUT.', 'If nobody gets caught, the lowest scorer that round goes out. The Chaser gets sharper every round. Last one standing wins +300.'] },
   { id: 'catchphrase', name: 'Catchphrase', ico: '🖼️', desc: 'Say what you see', c1: '#1F6B66',
     how: ['A picture clue made of emoji is hidden behind tiles, which disappear one by one.', 'Buzz on your phone as soon as you know it, then type the saying.', 'The fewer tiles revealed when you buzz, the more points. A wrong answer locks you out of that clue.'] },
   { id: 'lingo', name: 'Lingo', ico: '🔤', desc: 'Find the 5-letter word', c1: '#3A4250',
@@ -727,89 +727,131 @@ GAMES.millionaire = async function () {
   }
 };
 
-/* ---------------- THE CHASE ---------------- */
+/* ---------------- THE CHASE (knockout) ---------------- */
 GAMES.chase = async function () {
-  const HOME = 8, START = 3, MAXQ = Math.min(15, window.QUESTIONS.chase.length);
-  const ss = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
-  const st = new Map(ss.map((s) => [s.id, { pos: START, state: 'play', right: 0, pts: 0 }]));
-  let chaser = 0;
-  const qs = freshPick('chase', window.QUESTIONS.chase, MAXQ);
-
-  const tracks = () => `<div class="tracks">${ss.map((s) => {
-    const t = st.get(s.id);
-    const cells = Array.from({ length: HOME + 1 }, (_, i) => {
-      if (i === HOME) return `<div class="cell home">${t.state === 'home' ? `<span style="font-size:1.6em">🏠</span>` : 'HOME'}</div>`;
-      if (i === chaser) return `<div class="cell chaser">😈</div>`;
-      if (i === t.pos && t.state === 'play') return `<div class="cell"><span style="width:1.4em;height:1.4em;background:${s.color};display:grid;place-items:center;font-weight:700;color:#0F1A33;font-size:.8em">${esc(initials(s.name.replace(/^Team /, '')))}</span></div>`;
-      return '<div class="cell"></div>';
-    }).join('');
-    const tag = t.state === 'home' ? ` 🏠 +${t.pts}` : t.state === 'caught' ? ' · CAUGHT' : '';
-    return `<div class="track ${t.state === 'caught' ? 'caught' : ''} ${t.state === 'home' ? 'homeok' : ''}"><div class="lab"><span style="width:.8em;height:.8em;background:${s.color};flex:none"></span>${esc(s.name)}${tag}</div>${cells}</div>`;
-  }).join('')}</div>`;
-
-  for (let n = 0; n < qs.length; n++) {
-    const active = ss.filter((s) => st.get(s.id).state === 'play');
-    if (!active.length) break;
-    const q = qs[n], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
-    const elig = active.flatMap((s) => s.members).filter((pid) => H.players.get(pid)?.connected);
-    stage.innerHTML = `<div class="chase"><div id="tracks">${tracks()}</div>
-      <div class="qbox pop" style="font-size:1.4em">${esc(q.q)}</div>
-      <div class="opts three">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABC'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
-      ${timerHTML()}<div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
-    lockedChips(elig, null);
-    setView(() => ({ screen: 'wait', title: `Question ${n + 1}`, msg: 'Read the question on the TV…' }));
-    await sleep(2000);
-    const answers = await collect({
-      seconds: 15, eligible: elig,
-      view: () => ({ screen: 'choice', title: `Question ${n + 1}`, options: opts.map((t, k) => ({ L: 'ABC'[k], text: t })) }),
-      onAnswer: (p, a) => lockedChips(elig, a),
-    });
-    // The Chaser answers (gets a bit sharper as the game goes on)
-    const chaserRight = Math.random() < 0.68 + Math.min(0.15, n * 0.012);
-    const wrongIdx = [0, 1, 2].filter((k) => k !== correct);
-    const chaserPick = chaserRight ? correct : wrongIdx[rand(2)];
-    for (const [pid, a] of answers) {
-      const p = H.players.get(pid), who = $(`#opt${a.value} .who`);
-      if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
-    }
-    banner(`😈 The Chaser says… <span class="y">${'ABC'[chaserPick]}</span>`);
-    await sleep(1600);
-    opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
-    const moved = [];
-    for (const s of active) {
-      const members = s.members.filter((pid) => elig.includes(pid));
-      const nRight = members.filter((pid) => answers.get(pid)?.value === correct).length;
-      if (members.length && nRight / members.length >= 0.5) { const t = st.get(s.id); t.pos++; t.right++; moved.push(s.id); }
-    }
-    if (chaserRight) chaser++;
-    const caughtNow = [], homeNow = [];
-    for (const s of active) {
+  const HOME = 8, START = 3, PERQ = 12, PTS_RIGHT = 50, PTS_HOME = 100, PTS_WIN = 300, MAX_ROUNDS = 7;
+  let alive = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  const total = {}; alive.forEach((s) => { total[s.id] = 0; });
+  const add = (sid, pts) => { total[sid] = (total[sid] || 0) + pts; awardSide(sid, pts); };
+  const knockout = alive.length > 1;
+  for (let round = 1; round <= MAX_ROUNDS && (alive.length > 1 || round === 1); round++) {
+    const ss = alive.slice();
+    const st = new Map(ss.map((s) => [s.id, { pos: START, state: 'play', right: 0, roundPts: 0, last: '' }]));
+    let chaser = 0;
+    const acc = Math.min(0.9, 0.62 + 0.05 * round);
+    const qs = freshPick('chase', window.QUESTIONS.chase, PERQ);
+    const tracks = () => `<div class="tracks">${ss.map((s) => {
       const t = st.get(s.id);
-      if (t.pos >= HOME) { t.state = 'home'; t.pts = 400 + 60 * (MAXQ - 1 - n); awardSide(s.id, t.pts); homeNow.push(s); }
-      else if (chaser >= t.pos) { t.state = 'caught'; t.pts = 40 * t.right; awardSide(s.id, t.pts); caughtNow.push(s); }
+      const cells = Array.from({ length: HOME + 1 }, (_, i) => {
+        if (i === HOME) return `<div class="cell home">${t.state === 'home' ? '<span style="font-size:1.6em">🏠</span>' : 'HOME'}</div>`;
+        if (i === chaser) return '<div class="cell chaser">😈</div>';
+        if (i === t.pos && t.state === 'play') return `<div class="cell"><span style="width:1.4em;height:1.4em;background:${s.color};display:grid;place-items:center;font-weight:700;color:#0F1A33;font-size:.8em">${esc(initials(s.name.replace(/^Team /, '')))}</span></div>`;
+        return '<div class="cell"></div>';
+      }).join('');
+      const tag = t.state === 'home' ? ' 🏠' : t.state === 'caught' ? ' · CAUGHT' : '';
+      return `<div class="track ${t.state === 'caught' ? 'caught' : ''} ${t.state === 'home' ? 'homeok' : ''}">
+        <div class="lab"><span style="width:.8em;height:.8em;background:${s.color};flex:none"></span>${esc(s.name)}${tag}</div>${cells}
+        <div class="cpts"><b>${total[s.id] || 0}</b>${t.last ? `<span class="pop">${t.last}</span>` : ''}</div></div>`;
+    }).join('')}</div>`;
+
+    if (knockout) {
+      stage.innerHTML = `<div class="center"><div class="title">Round ${round}</div>
+        <div class="subtitle">${alive.length} left · anyone the Chaser catches is OUT · the Chaser gets ${round > 1 ? 'sharper' : 'ready'}…</div>
+        <div class="podium">${alive.map((s) => `<div class="prow"><div class="pos">😬</div><div>${esc(s.name)}</div><div class="pts">${total[s.id] || 0}</div></div>`).join('')}</div></div>`;
+      setView((p) => { const s = sideOf(p.pid); return alive.some((x) => s && x.id === s.id) ? { screen: 'wait', title: `Round ${round}`, msg: 'Stay ahead of the Chaser!' } : { screen: 'wait', title: '❌ Knocked out', msg: 'Watch who survives…' }; });
+      await waitControl([{ id: 'go', label: `▶ Start round ${round}` }]);
     }
-    $('#tracks').innerHTML = tracks();
-    const bits = [chaserRight ? '<span class="r">😈 The Chaser got it right!</span>' : '<span class="g">😈 The Chaser got it wrong!</span>'];
-    if (homeNow.length) bits.push(`<span class="y">🏠 ${homeNow.map((s) => esc(s.name)).join(', ')} made it home!</span>`);
-    if (caughtNow.length) bits.push(`<span class="r">🚨 CAUGHT: ${caughtNow.map((s) => esc(s.name)).join(', ')}</span>`);
-    banner(bits.join(' &nbsp; '));
-    if (caughtNow.length) SFX.bad(); else if (moved.length || homeNow.length) SFX.good(); else SFX.bad();
-    setView((p) => {
-      const s = sideOf(p.pid); const t = s && st.get(s.id);
-      if (!t) return { screen: 'wait', title: '👀 Watch the TV', msg: '' };
-      if (t.state === 'home') return { screen: 'wait', title: '🏠 HOME!', msg: `+${t.pts} points` };
-      if (t.state === 'caught') return { screen: 'wait', title: '🚨 CAUGHT!', msg: 'The Chaser got you.' };
-      return { screen: 'wait', title: moved.includes(s.id) ? '✅ One step closer!' : '❌ No move', msg: `${HOME - t.pos} step(s) from home · Chaser is ${t.pos - chaser} behind` };
-    });
-    const stillPlaying = ss.some((s) => st.get(s.id).state === 'play');
-    await waitControl([{ id: 'next', label: stillPlaying && n < qs.length - 1 ? 'Next question ▶' : 'Finish ▶' }]);
+
+    for (let n = 0; n < qs.length; n++) {
+      const active = ss.filter((s) => st.get(s.id).state === 'play');
+      if (!active.length) break;
+      ss.forEach((s) => { st.get(s.id).last = ''; });
+      const q = qs[n], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
+      const elig = active.flatMap((s) => s.members).filter((pid) => H.players.get(pid)?.connected);
+      stage.innerHTML = `<div class="chase"><div class="subtitle" style="margin:0;text-align:left">${knockout ? `Round ${round} · ${alive.length} left · ` : ''}Question ${n + 1} · +${PTS_RIGHT} per correct answer, +${PTS_HOME} for getting home</div>
+        <div id="tracks">${tracks()}</div>
+        <div class="qbox pop" style="font-size:1.4em">${esc(q.q)}</div>
+        <div class="opts three">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABC'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
+        ${timerHTML()}<div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+      lockedChips(elig, null);
+      setView((p) => (elig.includes(p.pid) ? { screen: 'wait', title: `Question ${n + 1}`, msg: 'Read the question on the TV…' } : { screen: 'wait', title: '👀 Watch the TV', msg: '' }));
+      await sleep(2000);
+      const answers = await collect({
+        seconds: 15, eligible: elig,
+        view: () => ({ screen: 'choice', title: `Question ${n + 1}`, options: opts.map((t, k) => ({ L: 'ABC'[k], text: t })) }),
+        onAnswer: (p, x) => lockedChips(elig, x),
+      });
+      const chaserRight = Math.random() < acc;
+      const wrongIdx = [0, 1, 2].filter((k) => k !== correct);
+      const chaserPick = chaserRight ? correct : wrongIdx[rand(2)];
+      for (const [pid, x] of answers) { const p = H.players.get(pid), who = $(`#opt${x.value} .who`); if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`); }
+      banner(`😈 The Chaser says… <span class="y">${'ABC'[chaserPick]}</span>`);
+      await sleep(1600);
+      opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+      const moved = [];
+      for (const s of active) {
+        const members = s.members.filter((pid) => elig.includes(pid));
+        const nRight = members.filter((pid) => answers.get(pid)?.value === correct).length;
+        if (members.length && nRight / members.length >= 0.5) { const t = st.get(s.id); t.pos++; t.right++; t.roundPts += PTS_RIGHT; t.last = `+${PTS_RIGHT}`; add(s.id, PTS_RIGHT); moved.push(s.id); }
+      }
+      if (chaserRight) chaser++;
+      const caughtNow = [], homeNow = [];
+      for (const s of active) {
+        const t = st.get(s.id);
+        if (t.pos >= HOME) { t.state = 'home'; add(s.id, PTS_HOME); t.last = `+${(t.last ? PTS_RIGHT : 0) + PTS_HOME}`; homeNow.push(s); }
+        else if (chaser >= t.pos) { t.state = 'caught'; caughtNow.push(s); }
+      }
+      $('#tracks').innerHTML = tracks();
+      const bits = [chaserRight ? '<span class="r">😈 The Chaser got it right!</span>' : '<span class="g">😈 The Chaser got it wrong!</span>'];
+      if (homeNow.length) bits.push(`<span class="y">🏠 Safe: ${homeNow.map((s) => esc(s.name)).join(', ')}</span>`);
+      if (caughtNow.length) bits.push(`<span class="r">🚨 CAUGHT: ${caughtNow.map((s) => esc(s.name)).join(', ')}</span>`);
+      banner(bits.join(' &nbsp; '));
+      if (caughtNow.length) SFX.bad(); else if (moved.length || homeNow.length) SFX.good(); else SFX.bad();
+      setView((p) => {
+        const s = sideOf(p.pid); const t = s && st.get(s.id);
+        if (!t) return { screen: 'wait', title: '👀 Watch the TV', msg: '' };
+        if (t.state === 'home') return { screen: 'wait', title: '🏠 Safe!', msg: `${total[s.id]} points so far` };
+        if (t.state === 'caught') return { screen: 'wait', title: '🚨 CAUGHT!', msg: knockout ? 'You might be out…' : `${total[s.id]} points` };
+        return { screen: 'wait', title: moved.includes(s.id) ? `✅ +${PTS_RIGHT}, one step closer!` : '❌ No move', msg: `${total[s.id]} points · ${HOME - t.pos} step(s) from home · Chaser is ${t.pos - chaser} behind` };
+      });
+      const still = ss.some((s) => st.get(s.id).state === 'play');
+      await waitControl([{ id: 'next', label: still && n < qs.length - 1 ? 'Next question ▶' : 'End of round ▶' }]);
+    }
+
+    // anyone still running when the questions run out is safe
+    ss.forEach((s) => { const t = st.get(s.id); if (t.state === 'play') t.state = 'home'; });
+    if (!knockout) { ss.forEach((s) => { if (st.get(s.id).state === 'home') add(s.id, 0); }); break; }
+
+    // who goes out?
+    let out = ss.filter((s) => st.get(s.id).state === 'caught');
+    if (out.length === ss.length) {
+      // everyone caught: the ones who got furthest survive
+      const best = Math.max(...ss.map((s) => st.get(s.id).right));
+      out = ss.filter((s) => st.get(s.id).right < best);
+    } else if (!out.length) {
+      // nobody caught: the lowest scorer this round goes out (unless all tied)
+      const worst = Math.min(...ss.map((s) => st.get(s.id).roundPts));
+      const lows = ss.filter((s) => st.get(s.id).roundPts === worst);
+      if (lows.length < ss.length) out = lows;
+    }
+    alive = alive.filter((s) => !out.includes(s));
+    stage.innerHTML = `<div class="center"><div class="title">End of round ${round}</div>
+      ${out.length ? `<div class="banner"><span class="r">❌ Knocked out: ${out.map((s) => esc(s.name)).join(', ')}</span></div>` : '<div class="banner"><span class="y">Nobody knocked out, so everyone goes again!</span></div>'}
+      <div class="subtitle">${alive.length > 1 ? `${alive.length} still in` : alive.length === 1 ? 'We have a winner!' : ''}</div>
+      <div class="podium">${[...alive, ...out].map((s) => `<div class="prow ${out.includes(s) ? '' : 'first'}"><div class="pos">${out.includes(s) ? '❌' : '✅'}</div><div>${esc(s.name)}</div><div class="pts">${total[s.id] || 0}</div></div>`).join('')}</div></div>`;
+    if (out.length) SFX.bad(); else SFX.reveal();
+    setView((p) => { const s = sideOf(p.pid); return out.some((x) => s && x.id === s.id) ? { screen: 'wait', title: '❌ Knocked out!', msg: `${total[s.id]} points` } : alive.some((x) => s && x.id === s.id) ? { screen: 'wait', title: alive.length === 1 ? '🏆 You beat the Chaser!' : '✅ Through to the next round!', msg: `${total[s.id]} points` } : { screen: 'wait', title: '👀 Watch the TV', msg: '' }; });
+    await waitControl([{ id: 'next', label: alive.length > 1 ? `Round ${round + 1} ▶` : 'Crown the winner ▶' }]);
   }
-  const survivors = ss.filter((s) => st.get(s.id).state === 'play');
-  if (survivors.length) {
-    survivors.forEach((s) => { const t = st.get(s.id); t.state = 'home'; t.pts = 300; awardSide(s.id, 300); });
-    $('#tracks') && ($('#tracks').innerHTML = tracks());
-    banner(`<span class="y">⏰ Out of questions! Survivors get 300: ${survivors.map((s) => esc(s.name)).join(', ')}</span>`);
-    await waitControl([{ id: 'next', label: 'See results ▶' }]);
+  if (knockout) {
+    let champ = alive.length === 1 ? alive[0] : alive.slice().sort((x, y) => (total[y.id] || 0) - (total[x.id] || 0))[0];
+    if (champ) {
+      add(champ.id, PTS_WIN);
+      stage.innerHTML = `<div class="center"><div style="font-size:6em" class="pop">🏆</div><div class="title">${esc(champ.name)} beat the Chaser!</div><div class="subtitle">+${PTS_WIN} winner's bonus · ${total[champ.id]} points</div></div>`;
+      SFX.good();
+      setView((p) => (champ.members.includes(p.pid) ? { screen: 'wait', title: '🏆 You won The Chase!', msg: `+${PTS_WIN} bonus` } : { screen: 'wait', title: `${champ.name} won`, msg: '' }));
+      await waitControl([{ id: 'next', label: 'See results ▶' }]);
+    }
   }
 };
 

@@ -1,10 +1,9 @@
 'use strict';
 /* =====================================================================
    Family Christmas Games — TV is the host, phones are the controllers.
-   Networking: PeerJS (WebRTC). The TV opens a room; phones connect to it.
+   Networking: MQTT relay over secure WebSockets. The TV opens a room; phones message it through the relay.
    ===================================================================== */
 
-const PREFIX = 'famxmasgames-v1-';
 const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
 const COLORS = ['#6F8FD1', '#3FA39C', '#C9A84C', '#E8ECF3', '#A9BEE6', '#8CCFC9', '#E3CF92', '#8C95A6'];
 const TEAMS = [
@@ -115,31 +114,75 @@ function hostStart() {
 
 function stageMsg(t, sub = '') { stage.innerHTML = `<div class="center"><div class="title">${esc(t)}</div><div class="subtitle">${esc(sub)}</div></div>`; }
 
-function openRoom() {
-  if (typeof Peer === 'undefined') { stageMsg('Could not load the connection library', 'Check the internet connection and refresh the page.'); return; }
-  H.code = Array.from({ length: 4 }, () => CODE_CHARS[rand(CODE_CHARS.length)]).join('');
-  const peer = new Peer(PREFIX + H.code, { debug: 1 });
-  H.peer = peer;
-  peer.on('open', () => {
-    H.open = true;
-    $('#tvTop .code').innerHTML = `<small>Room</small>${H.code}`;
-    renderLobby();
-  });
-  peer.on('connection', (conn) => {
-    conn.on('data', (d) => onHostData(conn, d));
-    conn.on('close', () => onHostClose(conn));
-    conn.on('error', () => onHostClose(conn));
-  });
-  peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed) { try { peer.reconnect(); } catch (e) { /* ignore */ } } }, 1500); });
-  peer.on('error', (e) => {
-    if (e.type === 'unavailable-id') { peer.destroy(); openRoom(); return; }
-    if (e.type === 'peer-unavailable') return;
-    console.warn('Peer error', e.type, e);
-    if (!H.open) stageMsg('Connection problem (' + e.type + ')', 'Refresh the page to try again.');
+/* ---------- relay transport (MQTT over secure WebSocket, port 443) ---------- */
+const BROKERS = [
+  { url: 'wss://public.cloud.shiftr.io', opts: { username: 'public', password: 'public' } },
+  { url: 'wss://broker.emqx.io:8084/mqtt', opts: {} },
+];
+const TOPIC = 'famxmasgames/v2/';
+function mqttConnect(idx) {
+  return new Promise((res, rej) => {
+    const b = BROKERS[idx];
+    let c;
+    try {
+      c = mqtt.connect(b.url, { ...b.opts, clientId: 'fx' + Math.random().toString(36).slice(2, 12), connectTimeout: 8000, reconnectPeriod: 2000, keepalive: 20, clean: true });
+    } catch (e) { rej(e); return; }
+    c.on('error', () => {});
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; try { c.end(true); } catch (e) { /* ignore */ } rej(new Error('timeout')); } }, 9000);
+    c.once('connect', () => { if (done) return; done = true; clearTimeout(t); res(c); });
   });
 }
+async function connectAny(start = 0) {
+  for (let i = start; i < BROKERS.length; i++) {
+    try { return { c: await mqttConnect(i), idx: i }; } catch (e) { /* try next */ }
+  }
+  throw new Error('No relay reachable');
+}
 
-function joinUrl() { return location.origin + location.pathname + '?join=' + H.code; }
+H.conns = new Map(); H.lastSeen = {}; H.broker = 0;
+function hostConn(pid) {
+  let c = H.conns.get(pid);
+  if (!c) {
+    c = { pid, open: true, close() {}, send: (m) => { if (H.mq && H.mq.connected) H.mq.publish(TOPIC + H.code + '/p/' + pid, JSON.stringify(m), { qos: 1 }); } };
+    H.conns.set(pid, c);
+  }
+  return c;
+}
+
+async function openRoom() {
+  if (typeof mqtt === 'undefined') { stageMsg('Could not load the connection library', 'Check the internet connection and refresh the page.'); return; }
+  H.code = Array.from({ length: 4 }, () => CODE_CHARS[rand(CODE_CHARS.length)]).join('');
+  let r;
+  try { r = await connectAny(0); } catch (e) { stageMsg('Could not reach the game server', 'Check the internet connection, then refresh the page.'); return; }
+  H.mq = r.c; H.broker = r.idx;
+  const inbox = TOPIC + H.code + '/h';
+  H.mq.subscribe(inbox, { qos: 1 });
+  H.mq.on('connect', () => { H.mq.subscribe(inbox, { qos: 1 }); });
+  H.mq.on('message', (topic, buf) => {
+    if (topic !== inbox) return;
+    let d; try { d = JSON.parse(buf.toString()); } catch (e) { return; }
+    if (!d || typeof d !== 'object') return;
+    const pid = String(d.from || '').slice(0, 40); if (!pid) return;
+    const conn = hostConn(pid); conn.pid = pid;
+    H.lastSeen[pid] = Date.now();
+    if (d.t === 'ping') conn.send({ t: 'pong' });
+    const p = H.players.get(pid);
+    if (d.t !== 'hello' && p && (!p.connected || p.conn !== conn)) { p.conn = conn; p.connected = true; onRosterChange(); }
+    if (d.t === 'ping') return;
+    d.pid = pid;
+    onHostData(conn, d);
+  });
+  setInterval(() => {
+    const now = Date.now();
+    for (const p of H.players.values()) if (p.connected && now - (H.lastSeen[p.pid] || 0) > 12000 && p.conn) onHostClose(p.conn);
+  }, 2000);
+  H.open = true;
+  $('#tvTop .code').innerHTML = `<small>Room</small>${H.code}`;
+  renderLobby();
+}
+
+function joinUrl() { return location.origin + location.pathname + '?join=' + H.code + (H.broker ? '&b=' + H.broker : ''); }
 
 function onHostData(conn, d) {
   if (!d || typeof d !== 'object') return;
@@ -1020,16 +1063,17 @@ GAMES.countdown = async function () {
 /* =====================================================================
    PLAYER (PHONE)
    ===================================================================== */
-const P = { peer: null, conn: null, code: '', name: '', pid: '', joined: false, full: false, retry: null, openTimer: null, lastMain: '' };
+const P = { mq: null, code: '', name: '', pid: '', broker: 0, joined: false, full: false, lastHost: 0, lostShown: false, joinTimer: null, pingTimer: null, lastMain: '' };
 
 function startPlayer(code) {
   P.code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  P.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(new URLSearchParams(location.search).get('b') || '0', 10) || 0));
   P.pid = store.get('xg_pid') || ('p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36));
   store.set('xg_pid', P.pid);
   app.innerHTML = '<div id="phone"><div id="phHead"></div><div id="phMain"></div><div id="phCtl"></div></div>';
   renderJoin('');
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && P.joined && !P.full && !(P.conn && P.conn.open)) connect();
+    if (document.visibilityState === 'visible' && P.joined && !P.full) sendHello();
   });
 }
 
@@ -1054,41 +1098,55 @@ function renderJoin(err) {
   $('#jname').onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }
 
-function connect() {
-  if (typeof Peer === 'undefined') { renderJoin('Could not load the connection library. Check your internet.'); return; }
-  clearTimeout(P.retry); P.retry = null; clearTimeout(P.openTimer);
-  try { if (P.peer) P.peer.destroy(); } catch (e) { /* ignore */ }
-  const peer = new Peer({ debug: 1 }); P.peer = peer;
-  peer.on('open', () => {
-    const conn = peer.connect(PREFIX + P.code, { reliable: true });
-    P.conn = conn;
-    P.openTimer = setTimeout(() => { if (P.conn === conn && !conn.open) lost(); }, 9000);
-    conn.on('open', () => { clearTimeout(P.openTimer); P.joined = true; conn.send({ t: 'hello', pid: P.pid, name: P.name }); });
-    conn.on('data', onPlayerData);
-    conn.on('close', () => { if (P.conn === conn) lost(); });
-    conn.on('error', () => { if (P.conn === conn) lost(); });
+function pub(m) {
+  if (P.mq && P.mq.connected) { try { P.mq.publish(TOPIC + P.code + '/h', JSON.stringify({ ...m, from: P.pid }), { qos: 1 }); } catch (e) { /* ignore */ } }
+}
+function sendHello() { pub({ t: 'hello', pid: P.pid, name: P.name }); }
+function resetConn() {
+  clearTimeout(P.joinTimer); clearInterval(P.pingTimer);
+  try { if (P.mq) P.mq.end(true); } catch (e) { /* ignore */ }
+  P.mq = null; P.joined = false;
+}
+
+async function connect() {
+  if (typeof mqtt === 'undefined') { renderJoin('Could not load the connection library. Check your internet.'); return; }
+  resetConn();
+  let r;
+  try { r = await connectAny(P.broker); } catch (e) { renderJoin('Could not reach the game server. Check your internet, then try again.'); return; }
+  P.mq = r.c;
+  const inbox = TOPIC + P.code + '/p/' + P.pid;
+  P.mq.on('message', (topic, buf) => {
+    if (topic !== inbox) return;
+    let d; try { d = JSON.parse(buf.toString()); } catch (e) { return; }
+    P.lastHost = Date.now();
+    if (!P.joined) { P.joined = true; clearTimeout(P.joinTimer); }
+    if (P.lostShown) { P.lostShown = false; P.lastMain = ''; }
+    if (d && d.t === 'pong') return;
+    onPlayerData(d);
   });
-  peer.on('error', (e) => {
-    if (P.peer !== peer) return;
-    if (e.type === 'peer-unavailable' && !P.joined) { renderJoin(`Room ${P.code} not found. Check the code on the TV.`); return; }
-    lost();
-  });
+  P.mq.on('connect', () => { P.mq.subscribe(inbox, { qos: 1 }, () => sendHello()); });
+  P.mq.subscribe(inbox, { qos: 1 }, () => sendHello());
+  P.joinTimer = setTimeout(() => {
+    if (!P.joined) { resetConn(); renderJoin(`Room ${P.code} not found. Check the code on the TV, and that the TV is showing the lobby.`); }
+  }, 8000);
+  P.pingTimer = setInterval(() => {
+    pub({ t: 'ping' });
+    if (P.joined && !P.full && Date.now() - P.lastHost > 10000) { lost(); sendHello(); }
+  }, 3000);
 }
 
 function lost() {
-  if (P.full || P.retry) return;
-  if (!P.joined) { renderJoin('Could not connect. Check the code and that you have internet, then try again.'); return; }
-  P.lastMain = '';
-  $('#phMain').innerHTML = '<h2>Reconnecting…</h2><p>Hang on, getting you back in.</p>';
+  if (P.full || P.lostShown) return;
+  P.lostShown = true; P.lastMain = '';
+  $('#phMain').innerHTML = '<h2>Reconnecting…</h2><p>Hang on, getting you back in. Check the TV is still on the game.</p>';
   $('#phCtl').innerHTML = '';
-  P.retry = setTimeout(() => { P.retry = null; connect(); }, 2000);
 }
 
-function sendInput(o) { if (P.conn && P.conn.open) { try { P.conn.send({ t: 'input', ...o }); } catch (e) { /* ignore */ } } }
+function sendInput(o) { pub({ t: 'input', ...o }); }
 
 function onPlayerData(d) {
   if (!d || typeof d !== 'object') return;
-  if (d.t === 'full') { P.full = true; $('#phMain').innerHTML = '<h2>Game is full</h2><p>8 players max. Team up with someone!</p>'; return; }
+  if (d.t === 'full') { P.full = true; resetConn(); $('#phMain').innerHTML = '<h2>Game is full</h2><p>8 players max. Team up with someone!</p>'; return; }
   if (d.t !== 'view') return;
   const h = d.h || {};
   const head = $('#phHead');
@@ -1099,7 +1157,7 @@ function onPlayerData(d) {
   if (key !== P.lastMain) { P.lastMain = key; drawMain(d.v || {}); }
   const ctl = $('#phCtl');
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
-  ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => { if (P.conn && P.conn.open) P.conn.send({ t: 'ctl', id: b.dataset.id }); }; });
+  ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => pub({ t: 'ctl', id: b.dataset.id }); });
 }
 
 function localLocked(t = 'Sent ✓') { $('#phMain').innerHTML = `<h2>${esc(t)}</h2><p>Watch the TV</p>`; }

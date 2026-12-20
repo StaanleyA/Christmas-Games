@@ -340,6 +340,11 @@ input{font-family:inherit}
 .revq .rq{font-weight:600;margin-bottom:.25em}
 .revq .ry{color:var(--muted);font-size:.9em}
 .revq .ra{color:var(--verd-hi);font-size:.95em;font-weight:600}
+.signsvg{height:min(36vh,17em);width:auto;filter:drop-shadow(0 0 0 transparent)}
+.medword{display:flex;gap:.3em;flex-wrap:wrap;justify-content:center}
+.medword .ml{width:1.5em;height:1.8em;border-bottom:3px solid var(--mist);display:grid;place-items:center;font-family:var(--display);font-size:2.6em;font-weight:700}
+.medword .ml.on{color:var(--gold)}
+.medword .gap{width:1em}
 </style>
 </head>
 <body>
@@ -348,7 +353,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=9"></script>
-<script src="app.js?v=15"></script>
+<script src="questions.js?v=10"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

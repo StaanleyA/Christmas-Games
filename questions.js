@@ -849,3 +849,31 @@ QX.riddles = [
   { q: "What has words but never speaks?", a: "A book", alt: ["Book"], hint: "You'll find lots in a library." },
   { q: "What has a bottom at the top?", a: "Your legs", alt: ["Legs", "Leg"], hint: "Look down at yourself." },
 ];
+
+// GUESS THE TRAFFIC SIGN: id (drawn by the game) + meaning (from the Highway Code).
+QX.signs = [
+  ["noentry","No entry for vehicles"],["stop","Stop and give way"],["giveway","Give way to traffic on the major road"],
+  ["speed30","Maximum speed 30 mph"],["speed20","Maximum speed 20 mph"],["national","National speed limit applies"],
+  ["nouturn","No U-turns"],["noright","No right turn"],["noleft","No left turn"],["ahead","Ahead only"],["turnleft","Turn left"],
+  ["keepleft","Keep left"],["miniround","Mini-roundabout"],["oneway","One-way traffic"],["roundabout","Roundabout ahead"],
+  ["crossroads","Crossroads ahead"],["tjunction","T-junction ahead"],["bendright","Bend to the right ahead"],
+  ["narrows","Road narrows on both sides"],["signals","Traffic lights ahead"],["steephill","Steep hill downwards"],
+  ["twoway","Two-way traffic ahead"],["danger","Other danger ahead"],["nowaiting","No waiting"],["nostopping","No stopping (clearway)"],
+  ["novehicles","No vehicles"],["minspeed","Minimum speed 30 mph"],["endminspeed","End of minimum speed"],["uneven","Uneven road ahead"],
+].map(([id, a]) => ({ q: id, a }));
+
+// GUESS THE MEDICATION: common UK medicines (generic names plus a few well-known brands). A word game, not medical advice!
+QX.medications = [
+  { a: "Paracetamol", hint: "Painkiller" }, { a: "Ibuprofen", hint: "Painkiller and anti-inflammatory" }, { a: "Aspirin", hint: "Painkiller, also used to thin the blood" },
+  { a: "Amoxicillin", hint: "Antibiotic" }, { a: "Penicillin", hint: "Antibiotic" }, { a: "Omeprazole", hint: "For heartburn and stomach acid" },
+  { a: "Lansoprazole", hint: "For heartburn and stomach acid" }, { a: "Codeine", hint: "Painkiller" }, { a: "Morphine", hint: "Strong painkiller" },
+  { a: "Insulin", hint: "For diabetes" }, { a: "Metformin", hint: "For type 2 diabetes" }, { a: "Simvastatin", hint: "Lowers cholesterol" },
+  { a: "Atorvastatin", hint: "Lowers cholesterol" }, { a: "Amlodipine", hint: "For high blood pressure" }, { a: "Ramipril", hint: "For high blood pressure" },
+  { a: "Salbutamol", hint: "Blue asthma inhaler" }, { a: "Cetirizine", hint: "Antihistamine for hay fever" }, { a: "Loratadine", hint: "Antihistamine for hay fever" },
+  { a: "Diazepam", hint: "Used for anxiety and muscle spasms" }, { a: "Sertraline", hint: "Antidepressant" }, { a: "Fluoxetine", hint: "Antidepressant (also known as Prozac)" },
+  { a: "Levothyroxine", hint: "For an underactive thyroid" }, { a: "Warfarin", hint: "Blood thinner" }, { a: "Prednisolone", hint: "Steroid" },
+  { a: "Hydrocortisone", hint: "Steroid cream for itchy skin" }, { a: "Loperamide", hint: "For diarrhoea (also known as Imodium)" },
+  { a: "Gaviscon", hint: "Brand: for heartburn" }, { a: "Calpol", hint: "Brand: children's painkiller" }, { a: "Lemsip", hint: "Brand: hot drink for colds and flu" },
+  { a: "Strepsils", hint: "Brand: sore throat lozenges" }, { a: "Sudafed", hint: "Brand: for a blocked nose" }, { a: "Piriton", hint: "Brand: antihistamine" },
+  { a: "Nurofen", hint: "Brand: ibuprofen painkiller" }, { a: "Rennie", hint: "Brand: indigestion tablets" }, { a: "Antibiotics", hint: "Treats bacterial infections" },
+];

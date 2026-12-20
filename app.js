@@ -472,6 +472,10 @@ const GAME_LIST = [
     how: ['An international dialling code appears on the TV, like +234.', 'Pick the country it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'riddler', name: 'The Riddler', ico: '🎩', desc: 'Solve the riddle', c1: '#1F6B66',
     how: ['A riddle appears on the TV. Type your answer on your phone, as many guesses as you like.', 'The faster you solve it, the more points: 100 at the start, dropping to 30.', 'A hint appears after 30 seconds (or when the captain shows it). 8 riddles per game.'] },
+  { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
+    how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
+    how: ['A UK medicine name appears with some letters missing, like P A R _ C _ T _ M O L.', 'Type your guess on your phone, as many times as you like. Another letter is revealed every 7 seconds.', 'The fewer letters showing when you get it, the more points (100 down to 20).'] },
   { id: 'flag', name: 'Guess the Flag', ico: '🏳️', desc: 'Flag → country', c1: '#3A4250',
     how: ['A country flag appears on the TV.', 'Pick the country from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },];
 
@@ -1936,6 +1940,104 @@ GAMES.riddler = async function () {
     banner(`It's <span class="y">${esc(r.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
     setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${r.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${r.a}`, msg: 'No points this time' }));
     await autoNext(n < rs.length - 1 ? 'Next riddle ▶' : 'See results ▶');
+  }
+};
+
+/* ---------------- UK TRAFFIC SIGNS (drawn as SVG) ---------------- */
+const SIGN_RED = '#C8102E', SIGN_BLUE = '#005EB8';
+const sTri = (inner) => `<polygon points="50,6 95,88 5,88" fill="#fff" stroke="${SIGN_RED}" stroke-width="8" stroke-linejoin="round"/>${inner}`;
+const sRing = (inner, fill = '#fff') => `<circle cx="50" cy="50" r="44" fill="${fill}" stroke="${SIGN_RED}" stroke-width="10"/>${inner}`;
+const sBlue = (inner) => `<circle cx="50" cy="50" r="46" fill="${SIGN_BLUE}" stroke="#fff" stroke-width="2"/>${inner}`;
+const slash = `<line x1="22" y1="22" x2="78" y2="78" stroke="${SIGN_RED}" stroke-width="9"/>`;
+const arrowUp = (c = '#fff', x = 50, y1 = 78, y2 = 24) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2 + 14}" stroke="${c}" stroke-width="10"/><polygon points="${x},${y2} ${x - 16},${y2 + 18} ${x + 16},${y2 + 18}" fill="${c}"/>`;
+const SIGNS = {
+  noentry: () => `<circle cx="50" cy="50" r="46" fill="${SIGN_RED}"/><rect x="18" y="41" width="64" height="18" fill="#fff"/>`,
+  stop: () => `<polygon points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30" fill="${SIGN_RED}" stroke="#fff" stroke-width="3"/><text x="50" y="61" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="28" fill="#fff" text-anchor="middle">STOP</text>`,
+  giveway: () => `<polygon points="5,10 95,10 50,92" fill="#fff" stroke="${SIGN_RED}" stroke-width="8" stroke-linejoin="round"/><text x="50" y="36" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="13" text-anchor="middle">GIVE</text><text x="50" y="52" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="13" text-anchor="middle">WAY</text>`,
+  speed30: () => sRing(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">30</text>`),
+  speed20: () => sRing(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">20</text>`),
+  national: () => `<circle cx="50" cy="50" r="45" fill="#fff" stroke="#222" stroke-width="2"/><clipPath id="cp"><circle cx="50" cy="50" r="44"/></clipPath><line x1="80" y1="8" x2="20" y2="92" stroke="#000" stroke-width="16" clip-path="url(#cp)"/>`,
+  nouturn: () => sRing(`<path d="M36 80 V42 a13 13 0 0 1 26 0 V58" fill="none" stroke="#000" stroke-width="8"/><polygon points="62,76 49,56 75,56" fill="#000"/>${slash}`),
+  noright: () => sRing(`<path d="M40 80 V50 a8 8 0 0 1 8 -8 H62" fill="none" stroke="#000" stroke-width="8"/><polygon points="76,42 60,30 60,54" fill="#000"/>${slash}`),
+  noleft: () => sRing(`<path d="M60 80 V50 a8 8 0 0 0 -8 -8 H38" fill="none" stroke="#000" stroke-width="8"/><polygon points="24,42 40,30 40,54" fill="#000"/>${slash}`),
+  ahead: () => sBlue(arrowUp()),
+  turnleft: () => sBlue(`<path d="M62 80 V52 a10 10 0 0 0 -10 -10 H40" fill="none" stroke="#fff" stroke-width="10"/><polygon points="22,42 42,26 42,58" fill="#fff"/>`),
+  keepleft: () => sBlue(`<line x1="70" y1="30" x2="40" y2="60" stroke="#fff" stroke-width="10"/><polygon points="28,72 34,46 54,66" fill="#fff"/>`),
+  miniround: () => sBlue([0, 120, 240].map((r) => `<g transform="rotate(${r} 50 50)"><path d="M50 22 A28 28 0 0 1 74 36" fill="none" stroke="#fff" stroke-width="8"/><polygon points="80,30 78,46 64,38" fill="#fff"/></g>`).join('')),
+  oneway: () => `<rect x="4" y="28" width="92" height="44" fill="${SIGN_BLUE}" stroke="#fff" stroke-width="2"/><line x1="16" y1="50" x2="66" y2="50" stroke="#fff" stroke-width="10"/><polygon points="88,50 64,34 64,66" fill="#fff"/>`,
+  roundabout: () => sTri([0, 120, 240].map((r) => `<g transform="rotate(${r} 50 62)"><path d="M50 48 A14 14 0 0 1 62 55" fill="none" stroke="#000" stroke-width="5"/><polygon points="66,51 64,61 57,55" fill="#000"/></g>`).join('')),
+  crossroads: () => sTri(`<rect x="46" y="34" width="8" height="46" fill="#000"/><rect x="27" y="56" width="46" height="8" fill="#000"/>`),
+  tjunction: () => sTri(`<rect x="46" y="54" width="8" height="26" fill="#000"/><rect x="27" y="46" width="46" height="8" fill="#000"/>`),
+  bendright: () => sTri(`<path d="M42 80 V60 Q42 50 54 44 L58 42" fill="none" stroke="#000" stroke-width="8"/><polygon points="66,36 52,36 60,50" fill="#000"/>`),
+  narrows: () => sTri(`<path d="M36 80 V68 L44 56 V40" fill="none" stroke="#000" stroke-width="6"/><path d="M64 80 V68 L56 56 V40" fill="none" stroke="#000" stroke-width="6"/>`),
+  signals: () => sTri(`<rect x="40" y="34" width="20" height="46" rx="3" fill="#000"/><circle cx="50" cy="43" r="5" fill="${SIGN_RED}"/><circle cx="50" cy="57" r="5" fill="#F2A900"/><circle cx="50" cy="71" r="5" fill="#00A651"/>`),
+  steephill: () => sTri(`<polygon points="22,80 78,80 22,52" fill="#000"/><text x="58" y="66" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="14" text-anchor="middle">10%</text>`),
+  twoway: () => sTri(`<line x1="40" y1="82" x2="40" y2="52" stroke="#000" stroke-width="7"/><polygon points="40,38 30,54 50,54" fill="#000"/><line x1="60" y1="40" x2="60" y2="70" stroke="#000" stroke-width="7"/><polygon points="60,84 50,68 70,68" fill="#000"/>`),
+  danger: () => sTri(`<rect x="45" y="36" width="10" height="28" fill="#000"/><circle cx="50" cy="73" r="5.5" fill="#000"/>`),
+  nowaiting: () => sRing(`<line x1="22" y1="22" x2="78" y2="78" stroke="${SIGN_RED}" stroke-width="10"/>`, SIGN_BLUE),
+  nostopping: () => sRing(`<line x1="22" y1="22" x2="78" y2="78" stroke="${SIGN_RED}" stroke-width="10"/><line x1="78" y1="22" x2="22" y2="78" stroke="${SIGN_RED}" stroke-width="10"/>`, SIGN_BLUE),
+  novehicles: () => sRing(''),
+  minspeed: () => sBlue(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" fill="#fff" text-anchor="middle">30</text>`),
+  endminspeed: () => sBlue(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" fill="#fff" text-anchor="middle">30</text><line x1="20" y1="80" x2="80" y2="20" stroke="${SIGN_RED}" stroke-width="8"/>`),
+  uneven: () => sTri(`<path d="M24 74 Q32 60 40 74 Q48 60 56 74 Q64 60 72 74 Q76 70 78 74" fill="none" stroke="#000" stroke-width="6"/>`),
+};
+const signSVG = (id) => `<svg viewBox="0 0 100 100" class="signsvg">${(SIGNS[id] || (() => ''))()}</svg>`;
+
+GAMES.sign = () => guessQuiz({
+  key: 'sign', items: window.QUESTIONS.signs.filter((s) => SIGNS[s.q]), ask: 'What does this UK road sign mean?', secs: 20,
+  label: (it) => 'Road sign', prompt: (it) => signSVG(it.q),
+});
+
+/* ---------------- GUESS THE MEDICATION (letters revealed over time) ---------------- */
+GAMES.medication = async function () {
+  const ms = freshPick('medication', window.QUESTIONS.medications, 8);
+  const SECS = 60, STEP = 7;
+  for (let n = 0; n < ms.length; n++) {
+    const med = ms[n], word = med.a.toUpperCase(), names = [med.a, ...(med.alt || [])];
+    const letterIdx = word.split('').map((c, i) => (/[A-Z]/.test(c) ? i : -1)).filter((i) => i >= 0);
+    const shown = new Set([letterIdx[0]]);
+    shuffle(letterIdx.slice(1)).slice(0, Math.floor((letterIdx.length - 1) * 0.35)).forEach((i) => shown.add(i));
+    const startHidden = letterIdx.length - shown.size;
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {};
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Medicine ${n + 1} of ${ms.length} · a letter is revealed every ${STEP} seconds. Guess early for more points</div>
+      <div class="medword" id="mw"></div><div class="subtitle" id="mhint">${esc(med.hint || '')}</div>
+      <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    const pattern = () => word.split('').map((c, i) => (!/[A-Z]/.test(c) ? c : shown.has(i) ? c : '_')).join('');
+    const draw = (final) => { $('#mw').innerHTML = word.split('').map((c, i) => (!/[A-Z]/.test(c) ? `<span class="gap"></span>` : `<span class="ml ${shown.has(i) || final ? 'on' : ''}">${shown.has(i) || final ? c : ''}</span>`)).join(''); };
+    const hiddenNow = () => letterIdx.filter((i) => !shown.has(i)).length;
+    const ptsNow = () => Math.round(20 + 80 * hiddenNow() / Math.max(1, startHidden));
+    const chips = () => { $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ' ✓' : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join(''); };
+    const allDone = () => connectedPids().every((pid) => solved.has(pid));
+    H.viewFn = (p) => (solved.has(p.pid)
+      ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
+      : { screen: 'text', title: '💊 Which medicine is it?', msg: lastMsg[p.pid] || pattern().split('').join(' '), n: wrongN[p.pid] || 0, maxLen: 30, placeholder: 'Medicine name' });
+    draw(false); chips(); refreshPhones();
+    await pend((done) => {
+      H.inputHandler = (p, d) => {
+        if (d.kind !== 'answer' || solved.has(p.pid)) return;
+        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+        lastT[p.pid] = now;
+        const g = String(d.value || '').trim();
+        if (g && fuzzyMatch(g, names)) { const pts = ptsNow(); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
+        else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
+        chips(); sendView(p);
+        if (allDone()) done();
+      };
+      setControls([{ id: 'reveal', label: 'Reveal answer ▶' }]);
+      H.onControl = () => done();
+      const iv = setInterval(() => {
+        const left = letterIdx.filter((i) => !shown.has(i));
+        if (left.length > 1) { shown.add(left[rand(left.length)]); draw(false); SFX.reveal(); for (const p of H.players.values()) if (!solved.has(p.pid) && !lastMsg[p.pid]) sendView(p); }
+      }, STEP * 1000);
+      const stop = runTimer(SECS, done);
+      return () => { clearInterval(iv); stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
+    });
+    draw(true);
+    logQ(`💊 ${pattern()}`, med.a, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
+    SFX.good();
+    banner(`It's <span class="y">${esc(med.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
+    setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${med.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${med.a}`, msg: 'No points this time' }));
+    await autoNext(n < ms.length - 1 ? 'Next medicine ▶' : 'See results ▶');
   }
 };
 

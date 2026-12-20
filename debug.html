@@ -2,20 +2,23 @@
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connection test</title>
 <style>body{font:14px monospace;background:#0F1A33;color:#E8ECF3;padding:1em}pre{white-space:pre-wrap}</style></head>
 <body><h3>Connection test</h3><pre id="log"></pre>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
 const L=(m)=>{document.getElementById('log').textContent+=((performance.now()/1000).toFixed(1))+'s  '+m+'\n'};
 window.onerror=(m)=>L('JS ERROR '+m);
-L('Peer lib loaded: '+(typeof Peer));
+L('Peer lib loaded: '+(typeof Peer)+' v'+(window.peerjs&&peerjs.util&&peerjs.util.version||'?'));
+(async()=>{try{const p1=new RTCPeerConnection(),p2=new RTCPeerConnection();p1.onicecandidate=e=>e.candidate&&p2.addIceCandidate(e.candidate);p2.onicecandidate=e=>e.candidate&&p1.addIceCandidate(e.candidate);
+const dc=p1.createDataChannel('x');dc.onopen=()=>L('RAW loopback datachannel OPEN ✅');p1.oniceconnectionstatechange=()=>L('RAW ice '+p1.iceConnectionState);
+await p1.setLocalDescription(await p1.createOffer());await p2.setRemoteDescription(p1.localDescription);await p2.setLocalDescription(await p2.createAnswer());await p1.setRemoteDescription(p2.localDescription);}catch(e){L('RAW err '+e)}})();
 const id='famxmasgames-dbg-'+Math.random().toString(36).slice(2,7);
 const A=new Peer(id,{debug:2});
 A.on('open',i=>{L('A open '+i);
-  A.on('connection',c=>{L('A got connection');c.on('open',()=>{L('A conn open');c.send({t:'hi from A'})});c.on('data',d=>L('A data '+JSON.stringify(d)));c.on('error',e=>L('A conn err '+e));});
+  A.on('connection',c=>{L('A got connection');const ta=setInterval(()=>{if(c.peerConnection)L('A ice='+c.peerConnection.iceConnectionState+' sig='+c.peerConnection.signalingState)},3000);setTimeout(()=>clearInterval(ta),20000);c.on('open',()=>{L('A conn open');c.send({t:'hi from A'})});c.on('data',d=>L('A data '+JSON.stringify(d)));c.on('error',e=>L('A conn err '+e));});
   const B=new Peer({debug:2});
   B.on('open',bid=>{L('B open '+bid);
     const c=B.connect(id,{reliable:true});
     const pc=()=>c.peerConnection;
-    const t=setInterval(()=>{if(pc()){L('B ice='+pc().iceConnectionState+' conn='+pc().connectionState);}},1500);
+    const t=setInterval(()=>{if(pc()){L('B ice='+pc().iceConnectionState+' sig='+pc().signalingState);}},1500);
     c.on('open',()=>{L('B conn OPEN ✅');c.send({t:'hi from B'})});
     c.on('data',d=>{L('B data '+JSON.stringify(d));clearInterval(t);L('ALL GOOD ✅')});
     c.on('error',e=>L('B conn err '+e));c.on('close',()=>L('B conn close'));

@@ -444,6 +444,12 @@ const GAME_LIST = [
     how: ['We asked 100 people a question. Type the answer you think most people gave.', 'You score one point for every person who gave the same answer.', 'Aim for the top answer!'] },
   { id: 'blankety', name: 'Blankety Blank', ico: '✏️', desc: 'Fill in the blank', c1: '#2E4C8C',
     how: ['A sentence with a BLANK appears on the TV. Fill it in on your phone.', 'You score 50 points for every other player who wrote the same thing as you.', 'Think like your family!'] },
+  { id: 'hangman', name: 'Hangman', ico: '🪢', desc: 'Guess the letters', c1: '#3A4250',
+    how: ['Take turns picking letters on your phone. Each correct letter scores 10 per time it appears, and you go again.', 'A wrong letter adds to the gallows and passes the turn. 8 wrong and everyone loses.', 'Tap Solve to guess the whole thing: 50 points plus 10 for every letter still hidden. Guess wrong and it counts as a miss.'] },
+  { id: 'country', name: 'Guess the Country', ico: '🌍', desc: '5 facts, 1 country', c1: '#1F6B66',
+    how: ['Five facts about a mystery country appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after fact 1 for 100 points, after fact 2 for 80, down to 20 after fact 5.'] },
+  { id: 'mastermind', name: 'Mastermind', ico: '🪑', desc: 'The black chair', c1: '#0F1A33',
+    how: ['Each player (or team) takes the black chair in turn.', '60 seconds of quick-fire questions. Tap A, B or C on your phone, or Pass.', "When time runs out you finish the current question. Each correct answer is worth 20 points."] },
 ];
 
 function renderLobby() {
@@ -1402,6 +1408,185 @@ GAMES.blankety = async function () {
   }
 };
 
+/* ---------------- HANGMAN ---------------- */
+function gallowsSVG(w) {
+  const parts = [
+    '<line x1="10" y1="190" x2="110" y2="190"/>', '<line x1="40" y1="190" x2="40" y2="15"/>', '<line x1="40" y1="15" x2="120" y2="15"/>',
+    '<line x1="120" y1="15" x2="120" y2="40"/>', '<rect x="105" y="40" width="30" height="30"/>', '<line x1="120" y1="70" x2="120" y2="125"/>',
+    '<line x1="120" y1="85" x2="95" y2="105"/><line x1="120" y1="85" x2="145" y2="105"/>', '<line x1="120" y1="125" x2="100" y2="160"/><line x1="120" y1="125" x2="140" y2="160"/>',
+  ];
+  return `<svg viewBox="0 0 160 200" class="gallows"><g fill="none" stroke="#E8ECF3" stroke-width="4" stroke-linecap="square">${parts.slice(0, w).join('')}</g>
+    <g fill="none" stroke="rgba(232,236,243,.12)" stroke-width="4">${parts.slice(w).join('')}</g></svg>`;
+}
+function hangTurn(side, used, seconds) {
+  return pend((done) => {
+    H.viewFn = (p) => (side.members.includes(p.pid)
+      ? { screen: 'hangman', title: 'Your turn: pick a letter', used: [...used] }
+      : { screen: 'wait', title: `${side.name}'s turn`, msg: 'Watch the TV' });
+    refreshPhones();
+    H.inputHandler = (p, d) => {
+      if (!side.members.includes(p.pid)) return;
+      if (d.kind === 'letter') { const ch = String(d.value || '').toUpperCase(); if (/^[A-Z]$/.test(ch) && !used.has(ch)) done({ type: 'letter', ch, pid: p.pid }); }
+      else if (d.kind === 'solve') done({ type: 'solve', pid: p.pid });
+    };
+    const stop = runTimer(seconds, () => done(null));
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+GAMES.hangman = async function () {
+  const words = pick(window.QUESTIONS.hangman, Math.min(6, window.QUESTIONS.hangman.length)).map((w) => String(w).toUpperCase().replace(/[^A-Z ]/g, '').trim());
+  const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  const MAX = 8; let turn = rand(order.length);
+  for (let n = 0; n < words.length; n++) {
+    const word = words[n], need = new Set(word.replace(/ /g, '').split(''));
+    const used = new Set(); let wrongs = 0, solved = null;
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Word ${n + 1} of ${words.length} · ${word.split(' ').length > 1 ? word.split(' ').length + ' words' : '1 word'}</div>
+      <div class="hangwrap"><div id="gal"></div><div><div class="hword" id="hw"></div><div class="hused" id="hu"></div></div></div>
+      <div style="width:min(60vw,40em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+    const draw = (final) => {
+      $('#gal').innerHTML = gallowsSVG(wrongs);
+      $('#hw').innerHTML = word.split(' ').map((wd) => `<div class="hwd">${wd.split('').map((ch) => `<span class="hl ${used.has(ch) || final ? 'on' : ''} ${final && !used.has(ch) ? 'miss' : ''}">${used.has(ch) || final ? ch : ''}</span>`).join('')}</div>`).join('');
+      $('#hu').innerHTML = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => `<span class="${used.has(ch) ? (need.has(ch) ? 'ok' : 'no') : ''}">${ch}</span>`).join('');
+    };
+    draw(false);
+    setView(() => ({ screen: 'wait', title: `Hangman: word ${n + 1}`, msg: 'Look at the TV…' }));
+    await sleep(1200);
+    while (wrongs < MAX && !solved) {
+      const side = order[turn % order.length];
+      banner(`<span style="color:${side.color}">■</span> ${esc(side.name)}'s turn`);
+      const act = await hangTurn(side, used, 25);
+      if (!act) { banner(`⏰ ${esc(side.name)} ran out of time`); turn++; await sleep(900); continue; }
+      if (act.type === 'letter') {
+        used.add(act.ch);
+        const count = word.split('').filter((c) => c === act.ch).length;
+        if (count) {
+          awardSide(side.id, 10 * count); SFX.good(); draw(false);
+          if ([...need].every((c) => used.has(c))) { solved = { side, pid: act.pid, pts: 50 }; awardSide(side.id, 50); break; }
+          banner(`✅ ${count} × ${act.ch}! ${esc(side.name)} goes again (+${10 * count})`); await sleep(1100);
+        } else { wrongs++; SFX.bad(); draw(false); banner(`❌ No ${act.ch}`); turn++; await sleep(1100); }
+      } else {
+        banner(`🧠 ${pname(act.pid)} is solving…`);
+        const g = await askText(act.pid, { prompt: 'Solve it!', seconds: 25, maxLen: 40, upper: true, placeholder: 'Type the whole thing' });
+        if (String(g || '').toUpperCase().replace(/[^A-Z]/g, '') === word.replace(/ /g, '')) {
+          const hidden = word.replace(/ /g, '').split('').filter((c) => !used.has(c)).length;
+          solved = { side, pid: act.pid, pts: 50 + 10 * hidden }; awardSide(side.id, solved.pts); break;
+        }
+        wrongs++; SFX.bad(); draw(false); banner(`❌ “${esc(g || 'no answer')}” is wrong`); turn++; await sleep(1300);
+      }
+    }
+    draw(true);
+    if (solved) { SFX.good(); banner(`🎉 <span class="g">${esc(solved.side.name)}</span> got it: <span class="y">${esc(word)}</span> (+${solved.pts})`); turn++; }
+    else { SFX.bad(); banner(`💀 Hanged! It was <span class="y">${esc(word)}</span>`); }
+    setView((p) => (solved && solved.side.members.includes(p.pid) ? { screen: 'wait', title: `🎉 Solved! +${solved.pts}`, msg: word } : { screen: 'wait', title: `It was ${word}`, msg: '' }));
+    await waitControl([{ id: 'next', label: n < words.length - 1 ? 'Next word ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- GUESS THE COUNTRY ---------------- */
+GAMES.country = async function () {
+  const cs = pick(window.QUESTIONS.countries, Math.min(6, window.QUESTIONS.countries.length));
+  const PTS = [100, 80, 60, 40, 20];
+  for (let n = 0; n < cs.length; n++) {
+    const c = cs[n], names = [c.name, ...(c.alt || [])];
+    let shown = 0;
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {};
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Country ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
+      <div class="facts" id="facts">${c.facts.map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
+      <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    const chips = () => {
+      $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ` ✓ fact ${s.fact}` : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join('');
+    };
+    const allDone = () => connectedPids().every((pid) => solved.has(pid));
+    H.viewFn = (p) => (solved.has(p.pid)
+      ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid).pts}`, msg: 'Keep it secret… waiting for the others' }
+      : { screen: 'text', title: 'Which country is it?', msg: lastMsg[p.pid] || 'Watch the facts on the TV. Guess as many times as you like.', n: wrongN[p.pid] || 0, maxLen: 30, placeholder: 'Country name' });
+    const onGuess = (p, d) => {
+      if (d.kind !== 'answer' || solved.has(p.pid) || !shown) return;
+      const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+      lastT[p.pid] = now;
+      const g = String(d.value || '').trim();
+      if (g && fuzzyMatch(g, names)) { const pts = PTS[shown - 1]; solved.set(p.pid, { pts, fact: shown }); awardEach(p.pid, pts); SFX.lock(); }
+      else { wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
+      chips(); sendView(p);
+    };
+    chips();
+    for (shown = 1; shown <= 5; shown++) {
+      const el = $('#f' + (shown - 1)); el.classList.add('open', 'pop'); el.querySelector('.ftxt').textContent = c.facts[shown - 1]; SFX.reveal();
+      refreshPhones();
+      const secs = shown < 5 ? 15 : 20;
+      await pend((done) => {
+        H.inputHandler = (p, d) => { onGuess(p, d); if (allDone()) done(); };
+        setControls([{ id: 'next', label: shown < 5 ? 'Next fact ▶' : 'Reveal answer ▶' }]);
+        H.onControl = () => done();
+        const stop = runTimer(secs, done);
+        if (allDone()) setTimeout(done, 0);
+        return () => { stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
+      });
+      if (allDone()) break;
+    }
+    for (let i = 0; i < 5; i++) { const el = $('#f' + i); if (el && !el.classList.contains('open')) { el.classList.add('open'); el.querySelector('.ftxt').textContent = c.facts[i]; } }
+    SFX.good();
+    banner(`<span style="font-size:1.6em">${esc(c.flag || '')}</span> It's <span class="y">${esc(c.name)}</span>!`);
+    setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${c.name}! +${s.pts}`, msg: `You got it after fact ${s.fact}` } : { screen: 'wait', title: `It was ${c.name}`, msg: 'No points this time' }; });
+    await waitControl([{ id: 'next', label: n < cs.length - 1 ? 'Next country ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- MASTERMIND (quiz show) ---------------- */
+function chairAnswer(side, opts, title) {
+  return pend((done) => {
+    H.viewFn = (p) => (side.members.includes(p.pid)
+      ? { screen: 'choice', title, options: [...opts.map((t, k) => ({ L: 'ABC'[k], text: t })), { L: '⏭', text: 'Pass' }] }
+      : { screen: 'wait', title: `🪑 ${side.name} is in the black chair`, msg: 'Shh… watch the TV' });
+    refreshPhones();
+    H.inputHandler = (p, d) => { if (d.kind === 'answer' && side.members.includes(p.pid)) done(+d.value); };
+    const t = setTimeout(() => done(opts.length), 15000);
+    return () => { clearTimeout(t); H.inputHandler = null; };
+  });
+}
+GAMES.mastermind = async function () {
+  const Q = window.QUESTIONS;
+  const pool = shuffle([...(Q.mastermind || []), ...Q.chase, ...Q.millionaire.map((q) => ({ q: q.q, a: q.a.slice(0, 3) }))]);
+  let qi = 0;
+  const nextQ = () => pool[qi++ % pool.length];
+  const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  const SECS = 60;
+  for (let t = 0; t < order.length; t++) {
+    const side = order[t];
+    stage.innerHTML = `<div class="mm"><div class="spot"></div>
+      <div class="mmhead"><div class="subtitle" style="margin:0">Contender ${t + 1} of ${order.length}</div>
+      <div class="title">🪑 ${esc(side.name)}</div><div class="subtitle">Specialist subject: <b style="color:var(--gold)">General Knowledge</b> · ${SECS} seconds</div></div>
+      <div id="mmq"></div><div style="width:min(60vw,44em)" id="mmt"></div>
+      <div class="mmscore"><div><span id="mms">0</span><small>points</small></div><div><span id="mmp">0</span><small>passes</small></div></div>
+      <div class="banner" id="banner"></div></div>`;
+    setView((p) => (side.members.includes(p.pid) ? { screen: 'wait', title: '🪑 Take the black chair', msg: `${SECS} seconds of quick-fire questions. Tap A, B or C, or Pass.` } : { screen: 'wait', title: `🪑 ${side.name} is up next`, msg: 'Watch the TV' }));
+    await waitControl([{ id: 'go', label: '⏱ Start the clock' }]);
+    let score = 0, passes = 0, timeUp = false;
+    $('#mmt').innerHTML = timerHTML();
+    const stopT = runTimer(SECS, () => { timeUp = true; banner("<span class='y'>⏰ I've started, so I'll finish…</span>"); });
+    try {
+      let qn = 0;
+      while (!timeUp) {
+        const q = nextQ(), opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
+        qn++;
+        $('#mmq').innerHTML = `<div class="qbox" style="font-size:1.6em">${esc(q.q)}</div><div class="opts three">${opts.map((o, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABC'[k]}:</span> ${esc(o)}</div>`).join('')}</div>`;
+        const a = await chairAnswer(side, opts, `Question ${qn}`);
+        if (a === opts.length) { passes++; SFX.reveal(); $(`#opt${correct}`).classList.add('correct'); }
+        else if (a === correct) { score++; SFX.good(); $(`#opt${correct}`).classList.add('correct'); }
+        else { SFX.bad(); const el = $(`#opt${a}`); if (el) el.classList.add('wrong'); $(`#opt${correct}`).classList.add('correct'); }
+        $('#mms').textContent = score; $('#mmp').textContent = passes;
+        await sleep(650);
+      }
+    } finally { stopT(); }
+    awardSide(side.id, score * 20);
+    $('#mmq').innerHTML = ''; $('#mmt').innerHTML = '';
+    banner(`🪑 <span class="y">${esc(side.name)}</span> scored <b>${score}</b> with ${passes} pass${passes === 1 ? '' : 'es'} (+${score * 20})`);
+    SFX.good();
+    setView((p) => (side.members.includes(p.pid) ? { screen: 'wait', title: `You scored ${score}`, msg: `${passes} passes · +${score * 20} points` } : { screen: 'wait', title: `${side.name} scored ${score}`, msg: '' }));
+    await waitControl([{ id: 'next', label: t < order.length - 1 ? 'Next contender ▶' : 'See results ▶' }]);
+  }
+};
+
 /* =====================================================================
    PLAYER (PHONE)
    ===================================================================== */
@@ -1517,7 +1702,7 @@ function drawMain(v) {
     m.innerHTML = `<h2 style="font-size:1.2em;color:var(--muted)">${esc(v.title)}</h2><div class="choices">${(v.options || []).map((o, k) => `<button class="choice" data-k="${k}"><span class="L">${esc(o.L)}</span><span>${esc(o.text)}</span></button>`).join('')}</div>`;
     m.querySelectorAll('.choice').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.k }); localLocked('Locked in ✓'); }; });
   } else if (v.screen === 'text') {
-    m.innerHTML = `<h2>${esc(v.title)}</h2>
+    m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}
       <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" ${v.numeric ? 'inputmode="decimal"' : ''} autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
       <button class="btn green" id="tgo" style="font-size:1.3em;padding:.7em">Submit</button>`;
@@ -1526,6 +1711,13 @@ function drawMain(v) {
     $('#tgo').onclick = go;
     inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+  } else if (v.screen === 'hangman') {
+    const used = new Set(v.used || []);
+    m.innerHTML = `<h2>${esc(v.title)}</h2><div class="azpad">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => `<button data-l="${ch}" ${used.has(ch) ? 'disabled' : ''}>${ch}</button>`).join('')}</div>
+      <button class="btn green" id="solve" style="font-size:1.1em;padding:.6em">🧠 Solve it</button>`;
+    try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* ignore */ }
+    m.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { sendInput({ kind: 'letter', value: b.dataset.l }); localLocked(b.dataset.l + ' ✓'); }; });
+    $('#solve').onclick = () => { sendInput({ kind: 'solve' }); localLocked('Get ready to type…'); };
   } else if (v.screen === 'cols') {
     const full = v.full || [];
     m.innerHTML = `<h2>${esc(v.title)}</h2><p>You are <b style="color:${esc(v.color)}">● ${esc(v.colorName)}</b></p>

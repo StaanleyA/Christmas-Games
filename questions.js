@@ -205,3 +205,129 @@ window.QUESTIONS.blankety = [
   "The elves got caught stealing ___ from the workshop.",
   "The best thing about Boxing Day is the ___.",
 ];
+
+// HANGMAN: words or phrases (letters and spaces only).
+window.QUESTIONS.hangman = [
+  "MINCE PIES", "JINGLE BELLS", "CHRISTMAS CRACKER", "SNOWMAN", "BOXING DAY", "JOLLOF RICE", "ROAST POTATOES",
+  "STOCKING FILLER", "WINTER WONDERLAND", "SILENT NIGHT", "REINDEER", "MISTLETOE", "FAIRY LIGHTS", "SECRET SANTA",
+];
+
+// GUESS THE COUNTRY: 5 facts, hardest first. "alt" = other accepted names.
+window.QUESTIONS.countries = [
+  { name: "Japan", flag: "🇯🇵", facts: [
+    "It is made up of thousands of islands, but four main ones.",
+    "Its parliament is called the Diet.",
+    "Its highest mountain is a volcano that is still classed as active.",
+    "It gave the world sushi, karaoke and the bullet train.",
+    "Its capital is Tokyo." ] },
+  { name: "Brazil", flag: "🇧🇷", facts: [
+    "It borders every country in South America except two.",
+    "It is the world's biggest producer of coffee.",
+    "Its people speak Portuguese.",
+    "It has won the men's football World Cup five times.",
+    "Rio de Janeiro holds its famous carnival." ] },
+  { name: "Egypt", flag: "🇪🇬", facts: [
+    "Most of its people live within a few miles of one river.",
+    "Its currency is called the pound.",
+    "The Suez Canal runs through it.",
+    "Its capital, Cairo, is one of Africa's biggest cities.",
+    "It is home to the pyramids of Giza." ] },
+  { name: "Australia", flag: "🇦🇺", facts: [
+    "Its capital city was purpose-built because two rival cities couldn't agree.",
+    "It has more than 10,000 beaches.",
+    "The Great Barrier Reef is off its coast.",
+    "It is a country that covers a whole continent.",
+    "Kangaroos and koalas live here." ] },
+  { name: "Ghana", flag: "🇬🇭", facts: [
+    "One of the world's largest man-made lakes, Lake Volta, is here.",
+    "In 1957 it became the first country south of the Sahara to win independence from colonial rule.",
+    "It used to be called the Gold Coast.",
+    "Its jollof rivalry with Nigeria is legendary.",
+    "Its capital is Accra." ] },
+  { name: "Canada", flag: "🇨🇦", facts: [
+    "It has the longest coastline of any country in the world.",
+    "It has two official languages.",
+    "It produces most of the world's maple syrup.",
+    "Its national police, the Mounties, wear red jackets.",
+    "Its capital is Ottawa and its biggest city is Toronto." ] },
+  { name: "Italy", flag: "🇮🇹", facts: [
+    "Two other independent countries sit completely inside its borders.",
+    "It has more UNESCO World Heritage Sites than any other country.",
+    "Its flag is green, white and red.",
+    "Pizza and pasta come from here.",
+    "On a map, it is shaped like a boot." ] },
+  { name: "India", flag: "🇮🇳", facts: [
+    "It officially recognises 22 languages.",
+    "Since 2023 it has had the biggest population of any country.",
+    "The game that became chess is thought to have started here.",
+    "The Taj Mahal is here.",
+    "Its capital is New Delhi." ] },
+  { name: "Spain", flag: "🇪🇸", facts: [
+    "Two of its cities are on the African mainland.",
+    "One of its towns holds a festival where people throw tomatoes at each other.",
+    "Paella comes from here.",
+    "Real Madrid and Barcelona play here.",
+    "Its capital is Madrid." ] },
+  { name: "Mexico", flag: "🇲🇽", facts: [
+    "Ancient civilisations here were drinking chocolate thousands of years ago.",
+    "It has more Spanish speakers than any other country.",
+    "It celebrates the Day of the Dead.",
+    "Tacos and tequila come from here.",
+    "It shares a long border with the USA." ] },
+  { name: "Nigeria", flag: "🇳🇬", facts: [
+    "Its capital moved inland in 1991.",
+    "Its film industry makes more films each year than Hollywood.",
+    "Its currency is the naira.",
+    "It has the biggest population in Africa.",
+    "It is home to Lagos, Afrobeats and the Super Eagles." ] },
+  { name: "France", flag: "🇫🇷", facts: [
+    "Thanks to its overseas territories, it covers more time zones than any other country.",
+    "It is the most visited country in the world.",
+    "The croissant is one of its most famous foods.",
+    "The Eiffel Tower is here.",
+    "Its capital is Paris." ] },
+];
+
+// MASTERMIND: quick-fire, 3 options, correct answer FIRST. The game also uses the Chase and Millionaire questions.
+window.QUESTIONS.mastermind = [
+  { q: "What is the capital of France?", a: ["Paris", "Lyon", "Marseille"] },
+  { q: "How many legs does a spider have?", a: ["8", "6", "10"] },
+  { q: "What is the chemical symbol for gold?", a: ["Au", "Ag", "Gd"] },
+  { q: "Which planet is closest to the Sun?", a: ["Mercury", "Venus", "Mars"] },
+  { q: "What is 12 × 12?", a: ["144", "124", "132"] },
+  { q: "Who painted the Mona Lisa?", a: ["Leonardo da Vinci", "Michelangelo", "Raphael"] },
+  { q: "What is the largest mammal?", a: ["Blue whale", "Elephant", "Giraffe"] },
+  { q: "Which language is spoken in Brazil?", a: ["Portuguese", "Spanish", "French"] },
+  { q: "What is the capital of Scotland?", a: ["Edinburgh", "Glasgow", "Aberdeen"] },
+  { q: "At what temperature does water freeze, in Celsius?", a: ["0°", "32°", "-10°"] },
+  { q: "In which year did World War II end?", a: ["1945", "1944", "1939"] },
+  { q: "What is the largest country by area?", a: ["Russia", "Canada", "China"] },
+  { q: "Which organ pumps blood around the body?", a: ["Heart", "Liver", "Lungs"] },
+  { q: "What is the square root of 81?", a: ["9", "8", "7"] },
+  { q: "Who was the first person to walk on the Moon?", a: ["Neil Armstrong", "Buzz Aldrin", "Yuri Gagarin"] },
+  { q: "Which ocean lies between Africa and Australia?", a: ["Indian", "Atlantic", "Pacific"] },
+  { q: "What is the main ingredient in hummus?", a: ["Chickpeas", "Lentils", "Peas"] },
+  { q: "How many hours are there in a week?", a: ["168", "148", "186"] },
+  { q: "What is the hardest natural substance?", a: ["Diamond", "Quartz", "Granite"] },
+  { q: "What is the capital of Kenya?", a: ["Nairobi", "Mombasa", "Kampala"] },
+  { q: "Which gas do plants take in from the air?", a: ["Carbon dioxide", "Oxygen", "Nitrogen"] },
+  { q: "What is a baby kangaroo called?", a: ["Joey", "Cub", "Kid"] },
+  { q: "How many players does a netball team have on court?", a: ["7", "6", "9"] },
+  { q: "What colour is an emerald?", a: ["Green", "Blue", "Red"] },
+  { q: "What is the fairy called in Peter Pan?", a: ["Tinker Bell", "Wendy", "Tiger Lily"] },
+  { q: "What is 15% of 200?", a: ["30", "15", "20"] },
+  { q: "Which country is home to the kiwi bird?", a: ["New Zealand", "Australia", "South Africa"] },
+  { q: "Who wrote 'Romeo and Juliet'?", a: ["William Shakespeare", "Charles Dickens", "Geoffrey Chaucer"] },
+  { q: "What is the capital of Japan?", a: ["Tokyo", "Kyoto", "Osaka"] },
+  { q: "How many bones are in an adult human body?", a: ["206", "186", "226"] },
+  { q: "What is the currency of Japan?", a: ["Yen", "Won", "Yuan"] },
+  { q: "Which bird is a symbol of peace?", a: ["Dove", "Eagle", "Robin"] },
+  { q: "What is a word that reads the same backwards called?", a: ["Palindrome", "Anagram", "Acronym"] },
+  { q: "What is the smallest continent?", a: ["Australia", "Europe", "Antarctica"] },
+  { q: "What is the capital of Spain?", a: ["Madrid", "Barcelona", "Seville"] },
+  { q: "Which blood type is known as the universal donor?", a: ["O negative", "AB positive", "A positive"] },
+  { q: "How many minutes are in an hour and a half?", a: ["90", "80", "100"] },
+  { q: "What colour do you get mixing red and white?", a: ["Pink", "Purple", "Orange"] },
+  { q: "What is the great bell in London's Elizabeth Tower called?", a: ["Big Ben", "Great Tom", "Old Bailey"] },
+  { q: "Which sport is played at Wimbledon?", a: ["Tennis", "Cricket", "Golf"] },
+];

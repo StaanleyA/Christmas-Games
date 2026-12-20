@@ -254,6 +254,40 @@ input{font-family:inherit}
 .bbg .bbw{font-family:var(--display);font-size:1.5em;font-weight:700}
 .bbg .bbn{color:var(--muted);font-size:.85em}.bbg.hit .bbn{color:var(--mist)}
 .bbg .bbp{color:var(--gold);font-weight:700;margin-top:.2em}
+
+/* lobby: 14 games */
+.games{grid-template-columns:repeat(7,1fr)!important}
+/* hangman */
+.hangwrap{display:flex;gap:3em;align-items:center;justify-content:center}
+.gallows{width:min(22vw,34vh);height:auto}
+.hword{display:flex;flex-wrap:wrap;gap:1.2em;max-width:36em;justify-content:center}
+.hwd{display:flex;gap:.3em}
+.hl{width:1.6em;height:2em;border-bottom:3px solid var(--mist);font-family:var(--display);font-size:1.9em;font-weight:700;display:grid;place-items:center}
+.hl.miss{color:var(--gold)}
+.hused{display:flex;flex-wrap:wrap;gap:.25em;max-width:24em;margin-top:1.4em;justify-content:center}
+.hused span{width:1.6em;height:1.6em;display:grid;place-items:center;border:1px solid var(--line);font-size:.9em;color:var(--muted)}
+.hused span.ok{background:var(--verd);color:var(--mist);border-color:var(--verd-hi)}
+.hused span.no{opacity:.25;text-decoration:line-through}
+.azpad{display:grid;grid-template-columns:repeat(6,1fr);gap:.35em}
+.azpad button{background:var(--panel);border:1px solid var(--line2);padding:.65em 0;font-size:1.2em;font-weight:700;font-family:var(--display)}
+.azpad button:active{background:var(--sapphire)}
+.azpad button:disabled{opacity:.15}
+/* guess the country */
+.facts{display:grid;gap:.4em;width:min(100%,50em)}
+.fact{display:grid;grid-template-columns:2.4em 1fr 3.4em;gap:.8em;align-items:center;background:var(--panel);border:1px solid var(--line);padding:.55em .9em;min-height:2.6em;font-size:1.15em}
+.fact .fnum{font-family:var(--display);font-weight:700;color:var(--gold);text-align:center;border:1px solid var(--gold)}
+.fact .fpts{color:var(--muted);text-align:right;font-size:.85em}
+.fact.open{background:var(--navy);border-color:var(--line2)}
+.fact.open .ftxt{font-weight:500}
+/* mastermind */
+.mm{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8em;position:relative}
+.mm .spot{display:none}
+.mmhead{text-align:center}
+#mmq{width:min(100%,56em)}
+.mmscore{display:flex;gap:3em}
+.mmscore div{text-align:center}
+.mmscore span{display:block;font-family:var(--display);font-size:3em;font-weight:700;color:var(--gold);line-height:1}
+.mmscore small{color:var(--muted);text-transform:uppercase;letter-spacing:.12em;font-size:.7em}
 </style>
 </head>
 <body>
@@ -262,7 +296,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="questions.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

@@ -5,14 +5,14 @@
 <script>
 const L=m=>{document.getElementById('log').textContent+=((performance.now()/1000).toFixed(1))+'s  '+m+'\n'};
 L('mqtt lib: '+typeof mqtt);
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
-BROKERS.forEach((u,i)=>{
+const BROKERS=[['wss://public.cloud.shiftr.io',{username:'public',password:'public'}],['wss://broker.emqx.io:8084/mqtt',{}],['wss://broker.hivemq.com:8884/mqtt',{}]];
+BROKERS.forEach(([u,o],i)=>{
   const topic='famxmas/test/'+Math.random().toString(36).slice(2,8);
   const t0=performance.now();
-  const c=mqtt.connect(u,{connectTimeout:8000,reconnectPeriod:0,clientId:'t'+Math.random().toString(36).slice(2,10)});
+  const c=mqtt.connect(u,{...o,connectTimeout:8000,reconnectPeriod:0,clientId:'t'+Math.random().toString(36).slice(2,10)});
   c.on('connect',()=>{L(i+' CONNECTED '+u+' in '+Math.round(performance.now()-t0)+'ms');c.subscribe(topic,()=>{const s=performance.now();c.on('message',(tp,m)=>{L(i+' ROUNDTRIP ✅ '+Math.round(performance.now()-s)+'ms');c.end()});c.publish(topic,'hi')})});
   c.on('error',e=>L(i+' ERR '+u+' '+e.message));
-  c.on('close',()=>L(i+' closed'));
+  c.on('close',()=>L(i+' closed'));c.on('offline',()=>L(i+' offline'));
 });
 setTimeout(()=>L('done'),12000);
 </script></body></html>

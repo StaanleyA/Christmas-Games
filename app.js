@@ -937,6 +937,44 @@ function tilesHTML(arr, total, cls = '') {
     : '<div class="tile empty"></div>')).join('')}</div>`;
 }
 
+
+/* Dictionary definition lookup (free, no key). Prefers the longest word that actually has a definition. */
+const DEF_CACHE = {};
+async function defineWord(w) {
+  if (w in DEF_CACHE) return DEF_CACHE[w];
+  let out = null;
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w), { signal: ctl.signal });
+    clearTimeout(t);
+    if (r.ok) {
+      const j = await r.json();
+      for (const e of (Array.isArray(j) ? j : [])) {
+        for (const m of (e.meanings || [])) {
+          const d = (m.definitions || [])[0];
+          if (d && d.definition) { out = { pos: m.partOfSpeech || '', def: d.definition }; break; }
+        }
+        if (out) break;
+      }
+    }
+  } catch (e) { out = null; }
+  DEF_CACHE[w] = out;
+  return out;
+}
+async function showBestWithDefinition(cands, bestLen) {
+  // Check up to 8 of the longest words (same length first, then one shorter) and use the first with a definition.
+  const pool = cands.filter((w) => w.length >= bestLen - 1).slice(0, 8);
+  const defs = await Promise.all(pool.map((w) => defineWord(w)));
+  const box = $('#bestbox'), el = $('#bestdef');
+  if (!box || !el) return;
+  const i = defs.findIndex((d, k) => d && pool[k].length === bestLen);
+  const j = i >= 0 ? i : defs.findIndex(Boolean);
+  if (j < 0) { el.textContent = 'No definition found (it might be an obscure one!)'; return; }
+  const w = pool[j], d = defs[j];
+  box.innerHTML = `<div>Best possible: <b style="color:var(--gold)">${esc(w.toUpperCase())}</b> (${w.length})${w.length < bestLen ? ` <span style="color:var(--muted)">· longest is ${esc(cands[0].toUpperCase())} (${bestLen})</span>` : ''}</div>
+    <div class="def"><i>${esc(d.pos)}</i> ${esc(d.def)}</div>`;
+}
+
 async function cdLetters(roundNo) {
   const letters = [], vBag = VOWELS.split(''), cBag = CONSONANTS.split('');
   const drawFrom = (bag) => bag.splice(rand(bag.length), 1)[0];
@@ -988,15 +1026,19 @@ async function cdLetters(roundNo) {
   const bestBySide = {};
   for (const r of rows) { const s = sideOf(r.pid); if (s && r.len > (bestBySide[s.id] || 0)) bestBySide[s.id] = r.len; }
   for (const [sid, len] of Object.entries(bestBySide)) awardSide(sid, len === 9 ? 180 : len * 10);
-  let bestPossible = '';
+  // All formable dictionary words, longest first, as candidates for "best possible"
+  let cands = [];
   if (H.words) {
     const lw = letters.map((l) => l.toLowerCase());
-    for (const w of H.words) { if (w.length > bestPossible.length && canMake(w.split(''), lw)) bestPossible = w; }
+    for (const w of H.words) { if (w.length >= 4 && canMake(w.split(''), lw)) cands.push(w); }
+    cands.sort((x, y) => y.length - x.length);
   }
+  const bestLen = cands.length ? cands[0].length : 0;
   rows.sort((a, b) => b.len - a.len);
   $('#cdres').innerHTML = rows.map((r) => `<div class="res ${r.ok ? '' : 'bad'} pop"><div>${pname(r.pid)}</div><div><span class="w">${esc(r.w || '-')}</span>${r.ok ? '' : `<span class="why">${esc(r.why)}</span>`}</div><div class="s">${r.ok ? r.len + ' letters' : '0'}</div></div>`).join('')
-    + (bestPossible ? `<div class="subtitle">Best possible: <b style="color:var(--gold)">${bestPossible.toUpperCase()}</b> (${bestPossible.length})</div>` : '')
+    + (cands.length ? `<div class="bestbox" id="bestbox"><div>Best possible: <b style="color:var(--gold)">${cands[0].toUpperCase()}</b> (${bestLen})</div><div class="def" id="bestdef">Looking up the definition…</div></div>` : '')
     + (H.words ? '' : '<div class="subtitle">Dictionary not loaded: any word made from the letters counts.</div>');
+  if (cands.length) showBestWithDefinition(cands, bestLen);
   SFX.good();
   setView((p) => { const r = rows.find((x) => x.pid === p.pid); return r && r.ok ? { screen: 'wait', title: `✅ ${r.w}`, msg: `${r.len} letters` } : { screen: 'wait', title: '❌ No score', msg: r ? r.why : '' }; });
   await waitControl([{ id: 'next', label: 'Next round ▶' }]);

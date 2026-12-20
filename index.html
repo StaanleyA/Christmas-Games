@@ -316,6 +316,13 @@ input{font-family:inherit}
 .flagemoji{font-size:12em;line-height:1}
 .riddle{font-family:var(--display);font-size:2.6em;font-weight:700;text-align:center;max-width:24em;line-height:1.25}
 .rhint{color:var(--gold);font-size:1.4em;min-height:1.5em}
+#phCtl{max-height:58vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex-shrink:0}
+#phCtl.many{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+#phCtl.many .lab{grid-column:1/-1;position:sticky;top:-.7em;background:var(--ink2);padding:.3em 0;z-index:1}
+#phCtl.many .btn{width:100%;padding:.75em .4em;font-size:.9em}
+#phMain{min-height:6em}
+#phone{height:100vh;height:100dvh}
+#phCtl{max-height:62dvh}
 </style>
 </head>
 <body>
@@ -325,6 +332,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=9"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

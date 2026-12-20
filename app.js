@@ -2005,6 +2005,7 @@ function onPlayerData(d) {
   const key = JSON.stringify(d.v);
   if (key !== P.lastMain) { P.lastMain = key; drawMain(d.v || {}); }
   const ctl = $('#phCtl');
+  ctl.classList.toggle('many', !!(d.ctl && d.ctl.length > 4));
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
   ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => pub({ t: 'ctl', id: b.dataset.id }); });
 }

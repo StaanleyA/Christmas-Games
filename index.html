@@ -291,6 +291,18 @@ input{font-family:inherit}
 .bestbox{grid-column:1/-1;text-align:center;margin-top:.4em;font-size:1.15em}
 .bestbox .def{color:var(--mist);font-size:.85em;margin-top:.3em;max-width:46em;margin-left:auto;margin-right:auto;opacity:.9}
 .bestbox .def i{color:var(--gold);margin-right:.3em}
+.lifes{display:grid;grid-template-columns:repeat(4,1fr);gap:.35em}
+.lifes button{background:var(--navy);border:1px solid var(--gold);color:var(--mist);padding:.6em .2em;font-size:.8em;font-weight:600}
+.lifes button:disabled{opacity:.2;border-color:var(--line)}
+.choice:disabled{opacity:.15}
+.poll{display:flex;gap:.8em;justify-content:center;align-items:flex-end;height:8em;padding:.3em;border:1px solid var(--line)}
+.pcol{display:flex;flex-direction:column;align-items:center;gap:.15em;width:3em}
+.pbarv{height:5em;width:100%;background:var(--ink2);display:flex;align-items:flex-end}
+.pbarv div{width:100%;background:var(--sapphire);border-top:2px solid var(--gold)}
+.pcol b{color:var(--gold);font-size:.85em}.pcol span{font-family:var(--display);font-weight:700}
+.friendpick{position:fixed;inset:auto 0 0 0;background:var(--ink2);border-top:1px solid var(--gold);padding:1em;display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;z-index:5}
+.friendpick p{width:100%;text-align:center;color:var(--mist)}
+#lifelog .chip{border-color:var(--gold)}
 </style>
 </head>
 <body>
@@ -300,6 +312,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

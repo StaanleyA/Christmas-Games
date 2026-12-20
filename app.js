@@ -423,7 +423,7 @@ function pname(pid) { const p = H.players.get(pid); return p ? esc(p.name) : '?'
    ===================================================================== */
 const GAME_LIST = [
   { id: 'millionaire', name: 'Millionaire', ico: '💰', desc: '10 questions to £1M', c1: '#2E4C8C',
-    how: ['A question and four answers appear on the TV.', 'Everyone picks A, B, C or D on their phone, at the same time.', 'Questions get harder and are worth more as you climb. Faster answers score bonus points.'] },
+    how: ['A question and four answers appear on the TV. Everyone picks A, B, C or D on their phone, at the same time.', 'Questions get harder and are worth more as you climb. Faster answers score bonus points.', 'Everyone has 4 lifelines, each once per game: 50:50, Phone a Friend (+20 seconds), Ask the Audience, and Pass (skip the question for half points).'] },
   { id: 'chase', name: 'The Chase', ico: '😈', desc: 'Outrun the Chaser', c1: '#1E2761',
     how: ['Everyone starts 3 steps ahead of the Chaser.', 'Answer right to move one step towards HOME. When the Chaser gets one right, it moves one step closer.', 'Reach HOME first for the most points. If the Chaser lands on you, you are CAUGHT.'] },
   { id: 'catchphrase', name: 'Catchphrase', ico: '🖼️', desc: 'Say what you see', c1: '#1F6B66',
@@ -604,31 +604,108 @@ const GAMES = {};
 
 /* ---------------- MILLIONAIRE ---------------- */
 const MIL_LADDER = ['£500', '£1,000', '£2,000', '£5,000', '£10,000', '£25,000', '£50,000', '£100,000', '£500,000', '£1 MILLION'];
+/* Millionaire round with per-player lifelines: 50:50, Phone a Friend (+20s), Ask the Audience, Pass. */
+function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
+  return pend((done) => {
+    const answers = new Map(), st = {}, t0 = performance.now();
+    let deadline = seconds;
+    const life = H.game.life;
+    elig.forEach((pid) => { if (!life[pid]) life[pid] = { fifty: true, phone: true, audience: true, pass: true }; st[pid] = {}; });
+    const log = (html) => { const el = $('#lifelog'); if (el) el.insertAdjacentHTML('beforeend', `<span class="chip pop">${html}</span>`); };
+    const finish = () => done(answers);
+    const allIn = () => elig.filter((pid) => H.players.get(pid)?.connected).every((pid) => answers.has(pid));
+    H.viewFn = (p) => {
+      if (!elig.includes(p.pid)) return { screen: 'wait', title: '👀 Watch the TV', msg: '' };
+      const s = st[p.pid] || {};
+      if (answers.has(p.pid)) return { screen: 'wait', title: answers.get(p.pid).pass ? '⏭ Passed' : 'Locked in ✓', msg: s.note || 'Watch the TV for the answer' };
+      const L = life[p.pid];
+      return {
+        screen: 'choice', title: `Q${qi + 1} · ${MIL_LADDER[qi]}`,
+        options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t, off: !!(s.removed && s.removed.includes(k)) })),
+        lifelines: [{ id: 'fifty', label: '50:50', used: !L.fifty }, { id: 'phone', label: '📞 Phone', used: !L.phone }, { id: 'audience', label: '👥 Audience', used: !L.audience }, { id: 'pass', label: '⏭ Pass', used: !L.pass }],
+        friends: L.phone ? playersSorted().filter((x) => x.pid !== p.pid).map((x) => ({ id: x.pid, name: x.name })) : null,
+        poll: s.poll || null, note: s.note || '',
+      };
+    };
+    refreshPhones();
+    H.inputHandler = (p, d) => {
+      if (!elig.includes(p.pid) || answers.has(p.pid)) return;
+      const L = life[p.pid], s = st[p.pid];
+      if (d.kind === 'answer') {
+        const v = +d.value; if (!(v >= 0 && v < opts.length) || (s.removed && s.removed.includes(v))) return;
+        answers.set(p.pid, { value: v, ms: performance.now() - t0 }); SFX.lock();
+      } else if (d.kind === 'lifeline') {
+        const id = String(d.value);
+        if (id === 'fifty' && L.fifty) {
+          L.fifty = false;
+          s.removed = shuffle([0, 1, 2, 3].filter((k) => k !== correct)).slice(0, 2);
+          log(`✂️ ${pname(p.pid)} used 50:50`);
+        } else if (id === 'audience' && L.audience) {
+          L.audience = false;
+          const live = [0, 1, 2, 3].filter((k) => !(s.removed && s.removed.includes(k)));
+          const pc = Math.min(0.9, Math.max(0.3, [0.72, 0.56, 0.44][(lvl || 2) - 1] + (Math.random() - 0.5) * 0.2));
+          const w = live.map((k) => (k === correct ? 0 : Math.random() + 0.2));
+          const wsum = w.reduce((x, y) => x + y, 0) || 1;
+          const raw = live.map((k, i) => (k === correct ? pc : (1 - pc) * w[i] / wsum) * 100);
+          const pct = raw.map((x) => Math.round(x)); pct[live.indexOf(correct)] += 100 - pct.reduce((x, y) => x + y, 0);
+          s.poll = live.map((k, i) => ({ L: 'ABCD'[k], pct: pct[i] }));
+          log(`👥 ${pname(p.pid)} asked the audience`);
+        } else if (id === 'phone' && L.phone) {
+          L.phone = false;
+          deadline += 20;
+          const f = d.friend && H.players.get(String(d.friend));
+          const fname = f ? f.name : 'a friend';
+          s.note = `📞 You're phoning ${fname}. You have an extra 20 seconds!`;
+          if (f && st[f.pid] !== undefined) { st[f.pid].note = `📞 ${p.name} is phoning you! Tell them what you think.`; sendView(f); }
+          else if (f) { st[f.pid] = { note: `📞 ${p.name} is phoning you! Tell them what you think.` }; sendView(f); }
+          log(`📞 ${pname(p.pid)} is phoning ${esc(fname)} (+20s)`);
+        } else if (id === 'pass' && L.pass) {
+          L.pass = false;
+          answers.set(p.pid, { pass: true, ms: performance.now() - t0 });
+          log(`⏭ ${pname(p.pid)} passed`);
+        } else return;
+      } else return;
+      sendView(p); lockedChips(elig, answers);
+      if (allIn()) finish();
+    };
+    // timer that can be extended by Phone a Friend
+    let lastSec = null;
+    const iv = setInterval(() => {
+      const left = Math.max(0, deadline - (performance.now() - t0) / 1000);
+      const bar = $('#tvTimer > div'), num = $('#tvTnum');
+      if (bar) { bar.style.width = Math.min(100, (left / deadline) * 100) + '%'; bar.parentElement.classList.toggle('low', left <= 5); }
+      const sec = Math.ceil(left); if (num) num.textContent = sec;
+      if (sec !== lastSec) { if (sec <= 5 && sec > 0) SFX.tick(); lastSec = sec; }
+      if (left <= 0) { clearInterval(iv); finish(); }
+    }, 100);
+    return () => { clearInterval(iv); H.inputHandler = null; };
+  });
+}
+
 GAMES.millionaire = async function () {
   const Q = window.QUESTIONS.millionaire;
   const qs = [...freshPick('mil1', Q.filter((q) => q.lvl === 1), 3), ...freshPick('mil2', Q.filter((q) => q.lvl === 2), 4), ...freshPick('mil3', Q.filter((q) => q.lvl === 3), 3)];
+  H.game.life = {};
   for (let i = 0; i < qs.length; i++) {
     const q = qs[i], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
     const elig = connectedPids();
     stage.innerHTML = `<div class="mil"><div class="main">
         <div class="qbox pop">${esc(q.q)}</div>
         <div class="opts">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABCD'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
-        ${timerHTML()}<div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>
+        ${timerHTML()}<div class="locked" id="locked"></div><div class="locked" id="lifelog"></div><div class="banner" id="banner"></div></div>
       <div class="ladder">${MIL_LADDER.map((l, k) => `<div class="${k < i ? 'done' : ''} ${k === i ? 'cur' : ''} ${k === 4 || k === 9 ? 'safe' : ''}"><span>${k + 1}</span><span>${l}</span></div>`).join('')}</div></div>`;
     lockedChips(elig, null);
     setView(() => ({ screen: 'wait', title: `Question ${i + 1}`, msg: 'Read the question on the TV…' }));
     await sleep(2500);
-    const answers = await collect({
-      seconds: 20, eligible: elig,
-      view: () => ({ screen: 'choice', title: `Q${i + 1} · ${MIL_LADDER[i]}`, options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t })) }),
-      onAnswer: (p, a) => lockedChips(elig, a),
-    });
+    const answers = await milCollect({ seconds: 20, elig, opts, correct, qi: i, lvl: q.lvl });
     banner('<span class="y">Final answers locked in…</span>');
     await sleep(1500);
-    const res = {}; const winners = [];
+    const res = {}; const winners = [], passers = [];
+    const base = 10 * (i + 1);
     for (const [pid, a] of answers) {
+      if (a.pass) { const pts = Math.round(base / 2); awardEach(pid, pts); res[pid] = { pass: true, pts }; passers.push(pid); continue; }
       const ok = a.value === correct;
-      const pts = ok ? 10 * (i + 1) + Math.round(20 * Math.max(0, 1 - a.ms / 20000)) : 0;
+      const pts = ok ? base + Math.round(20 * Math.max(0, 1 - a.ms / 20000)) : 0;
       if (ok) { awardEach(pid, pts); winners.push(pid); }
       res[pid] = { ok, pts };
       const who = $(`#opt${a.value} .who`);
@@ -637,11 +714,13 @@ GAMES.millionaire = async function () {
     }
     opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
     if (winners.length) SFX.good(); else SFX.bad();
-    banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
+    banner((winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>')
+      + (passers.length ? ` &nbsp; <span class="y">⏭ ${passers.map(pname).join(', ')} (+${Math.round(base / 2)})</span>` : ''));
     const ans = `${'ABCD'[correct]}: ${opts[correct]}`;
     setView((p) => {
       const r = res[p.pid];
       if (!r) return { screen: 'wait', title: '⏱️ Too slow!', msg: `The answer was ${ans}` };
+      if (r.pass) return { screen: 'wait', title: `⏭ Passed: +${r.pts}`, msg: `The answer was ${ans}` };
       return r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: '' } : { screen: 'wait', title: '❌ Wrong', msg: `The answer was ${ans}` };
     });
     await waitControl([{ id: 'next', label: i < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
@@ -1773,8 +1852,27 @@ function drawMain(v) {
     b.addEventListener('pointerdown', fire);
     b.addEventListener('click', fire);
   } else if (v.screen === 'choice') {
-    m.innerHTML = `<h2 style="font-size:1.2em;color:var(--muted)">${esc(v.title)}</h2><div class="choices">${(v.options || []).map((o, k) => `<button class="choice" data-k="${k}"><span class="L">${esc(o.L)}</span><span>${esc(o.text)}</span></button>`).join('')}</div>`;
+    const poll = v.poll ? `<div class="poll">${v.poll.map((x) => `<div class="pcol"><div class="pbarv"><div style="height:${Number(x.pct) || 0}%"></div></div><b>${Number(x.pct) || 0}%</b><span>${esc(x.L)}</span></div>`).join('')}</div>` : '';
+    const lifes = v.lifelines ? `<div class="lifes">${v.lifelines.map((l) => `<button data-life="${esc(l.id)}" ${l.used ? 'disabled' : ''}>${esc(l.label)}</button>`).join('')}</div>` : '';
+    m.innerHTML = `<h2 style="font-size:1.2em;color:var(--muted)">${esc(v.title)}</h2>${v.note ? `<p style="color:var(--gold)">${esc(v.note)}</p>` : ''}${poll}
+      <div class="choices">${(v.options || []).map((o, k) => `<button class="choice" data-k="${k}" ${o.off ? 'disabled' : ''}><span class="L">${esc(o.L)}</span><span>${esc(o.text)}</span></button>`).join('')}</div>${lifes}`;
     m.querySelectorAll('.choice').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.k }); localLocked('Locked in ✓'); }; });
+    m.querySelectorAll('[data-life]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.life;
+        if (id === 'pass') { if (confirm('Pass this question for half points? You can only pass once.')) { sendInput({ kind: 'lifeline', value: 'pass' }); localLocked('⏭ Passed'); } return; }
+        if (id === 'phone') {
+          const fr = v.friends || [];
+          const box = document.createElement('div'); box.className = 'friendpick';
+          box.innerHTML = `<p>Who are you phoning? You'll get an extra 20 seconds.</p>${fr.map((f) => `<button class="btn ghost" data-f="${esc(f.id)}">${esc(f.name)}</button>`).join('')}<button class="btn ghost" data-f="">Someone not playing</button><button class="btn ghost" data-x="1">Cancel</button>`;
+          m.appendChild(box);
+          box.querySelectorAll('[data-f]').forEach((x) => { x.onclick = () => { sendInput({ kind: 'lifeline', value: 'phone', friend: x.dataset.f }); box.remove(); }; });
+          box.querySelector('[data-x]').onclick = () => box.remove();
+          return;
+        }
+        sendInput({ kind: 'lifeline', value: id });
+      };
+    });
   } else if (v.screen === 'text') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}

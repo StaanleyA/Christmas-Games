@@ -306,6 +306,16 @@ input{font-family:inherit}
 .cpts{text-align:right;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:flex-end;line-height:1.05}
 .cpts b{color:var(--gold);font-family:var(--display);font-size:1.15em}
 .cpts span{color:var(--verd-hi);font-size:.75em;font-weight:700}
+.games{grid-template-columns:repeat(6,1fr)!important}
+.gprompt{display:grid;place-items:center;min-height:30vh}
+.pcode{font-family:var(--display);font-size:9em;font-weight:700;color:var(--gold);line-height:1;letter-spacing:.05em;display:flex;align-items:baseline;gap:.3em}
+.pcode span{font-size:.35em;color:var(--muted);letter-spacing:.1em}
+.cur{text-align:center}.cur .sym{font-size:9em;font-weight:700;color:var(--gold);line-height:1.05}.cur .cname{font-family:var(--display);font-size:2.4em;font-weight:700}
+.dial{font-size:5em}.dial b{font-family:var(--display);color:var(--gold);font-size:1.6em}
+.flagimg{height:min(34vh,16em);width:auto;border:1px solid var(--line2);background:var(--mist)}
+.flagemoji{font-size:12em;line-height:1}
+.riddle{font-family:var(--display);font-size:2.6em;font-weight:700;text-align:center;max-width:24em;line-height:1.25}
+.rhint{color:var(--gold);font-size:1.4em;min-height:1.5em}
 </style>
 </head>
 <body>
@@ -314,7 +324,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=7"></script>
-<script src="app.js?v=10"></script>
+<script src="questions.js?v=9"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

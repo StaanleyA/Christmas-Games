@@ -450,7 +450,17 @@ const GAME_LIST = [
     how: ['Five facts about a mystery country appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after fact 1 for 100 points, after fact 2 for 80, down to 20 after fact 5.'] },
   { id: 'mastermind', name: 'Mastermind', ico: '🪑', desc: 'The black chair', c1: '#0F1A33',
     how: ['Each player (or team) takes the black chair in turn.', '60 seconds of quick-fire questions. Tap A, B or C on your phone, or Pass.', "When time runs out you finish the current question. Each correct answer is worth 20 points."] },
-];
+
+  { id: 'postcode', name: 'Guess the Postcode', ico: '📮', desc: 'Postcode area → town', c1: '#2E4C8C',
+    how: ['A postcode area from England appears on the TV, like LS or NG.', 'Pick the town or city it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'currency', name: 'Guess the Currency', ico: '💱', desc: 'Currency → country', c1: '#1F6B66',
+    how: ['A currency and its symbol appear on the TV.', 'Pick the country that uses it from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'dialling', name: 'Guess the Dialling Code', ico: '☎️', desc: 'Code → country', c1: '#1E2761',
+    how: ['An international dialling code appears on the TV, like +234.', 'Pick the country it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'riddler', name: 'The Riddler', ico: '🎩', desc: 'Solve the riddle', c1: '#1F6B66',
+    how: ['A riddle appears on the TV. Type your answer on your phone, as many guesses as you like.', 'The faster you solve it, the more points: 100 at the start, dropping to 30.', 'A hint appears after 30 seconds (or when the captain shows it). 8 riddles per game.'] },
+  { id: 'flag', name: 'Guess the Flag', ico: '🏳️', desc: 'Flag → country', c1: '#3A4250',
+    how: ['A country flag appears on the TV.', 'Pick the country from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },];
 
 // Games shown A–Z (ignoring a leading "The")
 const sortKey = (g) => g.name.replace(/^The\s+/i, '').toLowerCase();
@@ -1783,6 +1793,106 @@ GAMES.mastermind = async function () {
     SFX.good();
     setView((p) => (side.members.includes(p.pid) ? { screen: 'wait', title: `You scored ${score}`, msg: `${passes} passes · +${score * 20} points` } : { screen: 'wait', title: `${side.name} scored ${score}`, msg: '' }));
     await waitControl([{ id: 'next', label: t < order.length - 1 ? 'Next contender ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- GUESS THE ... (shared 4-option quiz engine) ---------------- */
+async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask }) {
+  const qs = freshPick(key, items, n);
+  const allAnswers = [...new Set(items.map((x) => x.a))];
+  for (let i = 0; i < qs.length; i++) {
+    const it = qs[i];
+    const ban = new Set([it.a, ...(it.also || [])]);
+    const opts = shuffle([it.a, ...pick(allAnswers.filter((x) => !ban.has(x)), 3)]);
+    const correct = opts.indexOf(it.a);
+    const elig = connectedPids();
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Question ${i + 1} of ${qs.length} · ${esc(ask)}</div>
+      <div class="gprompt pop">${prompt(it)}</div>
+      <div class="opts" style="width:min(100%,52em)">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABCD'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
+      <div style="width:min(70vw,52em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    lockedChips(elig, null);
+    setView(() => ({ screen: 'wait', title: `Question ${i + 1}`, msg: 'Look at the TV…' }));
+    await sleep(1500);
+    const answers = await collect({
+      seconds: secs, eligible: elig,
+      view: () => ({ screen: 'choice', title: `${ask} (${i + 1}/${qs.length})`, options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t })) }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    const res = {}, winners = [];
+    for (const [pid, a] of answers) {
+      const ok = a.value === correct;
+      const pts = ok ? 50 + Math.round(50 * Math.max(0, 1 - a.ms / (secs * 1000))) : 0;
+      if (ok) { awardEach(pid, pts); winners.push(pid); }
+      res[pid] = { ok, pts };
+      const who = $(`#opt${a.value} .who`), p = H.players.get(pid);
+      if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
+    }
+    opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    if (winners.length) SFX.good(); else SFX.bad();
+    banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
+    setView((p) => { const r = res[p.pid]; return !r ? { screen: 'wait', title: '⏱️ Too slow!', msg: `It was ${it.a}` } : r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: it.a } : { screen: 'wait', title: '❌ Wrong', msg: `It was ${it.a}` }; });
+    await waitControl([{ id: 'next', label: i < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+  }
+}
+GAMES.postcode = () => guessQuiz({
+  key: 'postcode', items: window.QUESTIONS.postcodes, ask: 'Which town or city is this postcode area?',
+  prompt: (it) => `<div class="pcode">${esc(it.q)}1<span>${rand(9) + 1}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}</span></div>`,
+});
+GAMES.currency = () => guessQuiz({
+  key: 'currency', items: window.QUESTIONS.currencies, ask: 'Which country uses this currency?',
+  prompt: (it) => `<div class="cur"><div class="sym">${esc(it.sym)}</div><div class="cname">${esc(it.name)}</div></div>`,
+});
+GAMES.dialling = () => guessQuiz({
+  key: 'dialling', items: window.QUESTIONS.dialling, ask: 'Which country has this dialling code?',
+  prompt: (it) => `<div class="dial">📞 <b>${esc(it.q)}</b></div>`,
+});
+GAMES.flag = () => guessQuiz({
+  key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?',
+  prompt: (it) => `<img class="flagimg" src="https://flagcdn.com/w640/${esc(it.iso)}.png" alt="Flag" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'flagemoji',textContent:String.fromCodePoint(...'${esc(it.iso)}'.toUpperCase().split('').map(c=>127397+c.charCodeAt(0)))}))">`,
+});
+
+/* ---------------- THE RIDDLER ---------------- */
+GAMES.riddler = async function () {
+  const rs = freshPick('riddler', window.QUESTIONS.riddles, 8);
+  const SECS = 60, HINT_AT = 30;
+  for (let n = 0; n < rs.length; n++) {
+    const r = rs[n], names = [r.a, ...(r.alt || [])];
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {};
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Riddle ${n + 1} of ${rs.length} · guess as often as you like. Faster = more points</div>
+      <div class="riddle pop">🎩 ${esc(r.q)}</div><div class="rhint" id="rhint"></div>
+      <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    const t0 = performance.now();
+    const ptsNow = () => Math.max(30, Math.round(100 - 70 * ((performance.now() - t0) / 1000) / SECS));
+    const chips = () => { $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ' ✓' : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join(''); };
+    const allDone = () => connectedPids().every((pid) => solved.has(pid));
+    H.viewFn = (p) => (solved.has(p.pid)
+      ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
+      : { screen: 'text', title: '🎩 What am I?', msg: lastMsg[p.pid] || r.q, n: wrongN[p.pid] || 0, maxLen: 40, placeholder: 'Your answer' });
+    chips(); refreshPhones();
+    let hintShown = false;
+    await pend((done) => {
+      H.inputHandler = (p, d) => {
+        if (d.kind !== 'answer' || solved.has(p.pid)) return;
+        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+        lastT[p.pid] = now;
+        const g = String(d.value || '').trim();
+        if (g && fuzzyMatch(g, names)) { const pts = ptsNow(); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
+        else { wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again! ${hintShown ? '💡 ' + (r.hint || '') : ''}`; }
+        chips(); sendView(p);
+        if (allDone()) done();
+      };
+      setControls([{ id: 'hint', label: '💡 Show hint' }, { id: 'reveal', label: 'Reveal answer ▶' }]);
+      const showHint = () => { if (hintShown || !r.hint) return; hintShown = true; $('#rhint').innerHTML = `💡 ${esc(r.hint)}`; SFX.reveal(); };
+      H.onControl = (id) => { if (id === 'hint') showHint(); else done(); };
+      const ht = setTimeout(showHint, HINT_AT * 1000);
+      const stop = runTimer(SECS, done);
+      return () => { clearTimeout(ht); stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
+    });
+    SFX.good();
+    banner(`It's <span class="y">${esc(r.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
+    setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${r.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${r.a}`, msg: 'No points this time' }));
+    await waitControl([{ id: 'next', label: n < rs.length - 1 ? 'Next riddle ▶' : 'See results ▶' }]);
   }
 };
 

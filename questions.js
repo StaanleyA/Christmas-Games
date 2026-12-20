@@ -735,3 +735,117 @@ QX.mastermind.push(
   { q: "What is the capital of Portugal?", a: ["Lisbon", "Porto", "Faro"] },
   { q: "Which month has Christmas Day?", a: ["December", "November", "January"] },
 );
+
+// =====================================================================
+//  GUESS THE ... games (4 options each)
+// =====================================================================
+
+// GUESS THE POSTCODE: every postcode area in England -> its main town/city.
+QX.postcodes = [
+  ["AL","St Albans"],["B","Birmingham"],["BA","Bath"],["BB","Blackburn"],["BD","Bradford"],["BH","Bournemouth"],["BL","Bolton"],
+  ["BN","Brighton"],["BR","Bromley"],["BS","Bristol"],["CA","Carlisle"],["CB","Cambridge"],["CH","Chester"],["CM","Chelmsford"],
+  ["CO","Colchester"],["CR","Croydon"],["CT","Canterbury"],["CV","Coventry"],["CW","Crewe"],["DA","Dartford"],["DE","Derby"],
+  ["DH","Durham"],["DL","Darlington"],["DN","Doncaster"],["DT","Dorchester"],["DY","Dudley"],["E","London"],["EC","London"],
+  ["EN","Enfield"],["EX","Exeter"],["FY","Blackpool"],["GL","Gloucester"],["GU","Guildford"],["HA","Harrow"],["HD","Huddersfield"],
+  ["HG","Harrogate"],["HP","Hemel Hempstead"],["HR","Hereford"],["HU","Hull"],["HX","Halifax"],["IG","Ilford"],["IP","Ipswich"],
+  ["KT","Kingston upon Thames"],["L","Liverpool"],["LA","Lancaster"],["LE","Leicester"],["LN","Lincoln"],["LS","Leeds"],["LU","Luton"],
+  ["M","Manchester"],["ME","Rochester"],["MK","Milton Keynes"],["N","London"],["NE","Newcastle"],["NG","Nottingham"],["NN","Northampton"],
+  ["NR","Norwich"],["NW","London"],["OL","Oldham"],["OX","Oxford"],["PE","Peterborough"],["PL","Plymouth"],["PO","Portsmouth"],
+  ["PR","Preston"],["RG","Reading"],["RH","Redhill"],["RM","Romford"],["S","Sheffield"],["SE","London"],["SG","Stevenage"],
+  ["SK","Stockport"],["SL","Slough"],["SM","Sutton"],["SN","Swindon"],["SO","Southampton"],["SP","Salisbury"],["SR","Sunderland"],
+  ["SS","Southend-on-Sea"],["ST","Stoke-on-Trent"],["SW","London"],["SY","Shrewsbury"],["TA","Taunton"],["TF","Telford"],["TN","Tonbridge"],
+  ["TQ","Torquay"],["TR","Truro"],["TS","Middlesbrough"],["TW","Twickenham"],["W","London"],["WA","Warrington"],["WC","London"],
+  ["WD","Watford"],["WF","Wakefield"],["WN","Wigan"],["WR","Worcester"],["WS","Walsall"],["WV","Wolverhampton"],["YO","York"],
+].map(([code, town]) => ({ q: code, a: town }));
+
+// GUESS THE CURRENCY: [currency, symbol, country, countries that would also be a correct answer (never used as wrong options)]
+QX.currencies = [
+  ["Naira","₦","Nigeria"],["Cedi","₵","Ghana"],["Rand","R","South Africa",["Eswatini","Lesotho"]],["Shilling","KSh","Kenya",["Uganda","Tanzania","Somalia"]],
+  ["Birr","Br","Ethiopia"],["Dirham","DH","Morocco",["United Arab Emirates"]],["Dirham","د.إ","United Arab Emirates",["Morocco"]],
+  ["Pound","E£","Egypt",["United Kingdom","Lebanon"]],["Pound sterling","£","United Kingdom",["Egypt","Lebanon"]],["Yen","¥","Japan",["China"]],
+  ["Yuan (renminbi)","¥","China",["Japan"]],["Won","₩","South Korea"],["Rupee","₹","India",["Pakistan","Sri Lanka","Nepal","Mauritius","Seychelles"]],
+  ["Rupiah","Rp","Indonesia"],["Baht","฿","Thailand"],["Dong","₫","Vietnam"],["Peso","$","Mexico",["Argentina","Chile","Colombia","Philippines","Cuba"]],
+  ["Real","R$","Brazil"],["Rouble","₽","Russia"],["Lira","₺","Turkey"],["Shekel","₪","Israel"],["Riyal","﷼","Saudi Arabia",["Iran","Qatar","Oman","Yemen"]],
+  ["Dollar","$","United States",["Mexico","Argentina","Chile","Colombia","Cuba"]],["Krona","kr","Sweden",["Norway","Denmark","Iceland"]],
+  ["Krone","kr","Norway",["Sweden","Denmark","Iceland"]],["Franc","CHF","Switzerland"],["Złoty","zł","Poland"],["Forint","Ft","Hungary"],
+  ["Koruna","Kč","Czech Republic"],["Leu","lei","Romania"],["Lev","лв","Bulgaria"],["Hryvnia","₴","Ukraine"],["Lari","₾","Georgia"],
+  ["Dram","֏","Armenia"],["Tenge","₸","Kazakhstan"],["Manat","₼","Azerbaijan"],["Taka","৳","Bangladesh"],["Kyat","K","Myanmar"],
+  ["Riel","៛","Cambodia"],["Kip","₭","Laos"],["Tugrik","₮","Mongolia"],["Ringgit","RM","Malaysia"],["Peso","₱","Philippines",["Mexico","Argentina","Chile","Colombia","Cuba"]],
+  ["Quetzal","Q","Guatemala"],["Colón","₡","Costa Rica"],["Córdoba","C$","Nicaragua"],["Sol","S/","Peru"],["Boliviano","Bs","Bolivia",["Venezuela"]],
+  ["Guaraní","₲","Paraguay"],["Bolívar","Bs.S","Venezuela",["Bolivia"]],["Kwacha","ZK","Zambia",["Malawi"]],["Kwanza","Kz","Angola"],["Pula","P","Botswana"],
+  ["Loti","L","Lesotho",["South Africa"]],["Dalasi","D","Gambia"],["Leone","Le","Sierra Leone"],["Ouguiya","UM","Mauritania"],["Ariary","Ar","Madagascar"],
+  ["Metical","MT","Mozambique"],["Nakfa","Nfk","Eritrea"],["Lilangeni","E","Eswatini",["South Africa"]],["Afghani","؋","Afghanistan"],
+  ["Rial","﷼","Iran",["Saudi Arabia","Qatar","Oman","Yemen"]],["Dinar","KD","Kuwait",["Jordan","Iraq","Libya","Tunisia","Algeria","Serbia","Bahrain"]],
+  ["Rufiyaa","Rf","Maldives"],["Ngultrum","Nu.","Bhutan"],
+].map(([name, sym, country, also]) => ({ q: name + ' ' + sym, name, sym, a: country, also: also || [] }));
+
+// GUESS THE DIALLING CODE
+QX.dialling = [
+  ["+44","United Kingdom"],["+1","United States",["Canada","Jamaica"]],["+1 876","Jamaica"],["+33","France"],["+49","Germany"],["+39","Italy"],["+34","Spain"],
+  ["+351","Portugal"],["+31","Netherlands"],["+32","Belgium"],["+41","Switzerland"],["+43","Austria"],["+45","Denmark"],["+46","Sweden"],["+47","Norway"],
+  ["+358","Finland"],["+353","Ireland"],["+354","Iceland"],["+48","Poland"],["+420","Czech Republic"],["+36","Hungary"],["+40","Romania"],["+30","Greece"],
+  ["+90","Turkey"],["+7","Russia",["Kazakhstan"]],["+380","Ukraine"],["+234","Nigeria"],["+233","Ghana"],["+27","South Africa"],["+254","Kenya"],
+  ["+256","Uganda"],["+255","Tanzania"],["+251","Ethiopia"],["+20","Egypt"],["+212","Morocco"],["+213","Algeria"],["+216","Tunisia"],["+221","Senegal"],
+  ["+237","Cameroon"],["+225","Ivory Coast"],["+263","Zimbabwe"],["+260","Zambia"],["+250","Rwanda"],["+91","India"],["+92","Pakistan"],["+880","Bangladesh"],
+  ["+94","Sri Lanka"],["+86","China"],["+81","Japan"],["+82","South Korea"],["+65","Singapore"],["+60","Malaysia"],["+66","Thailand"],["+84","Vietnam"],
+  ["+62","Indonesia"],["+63","Philippines"],["+61","Australia"],["+64","New Zealand"],["+52","Mexico"],["+55","Brazil"],["+54","Argentina"],["+56","Chile"],
+  ["+57","Colombia"],["+51","Peru"],["+58","Venezuela"],["+53","Cuba"],["+971","United Arab Emirates"],["+966","Saudi Arabia"],["+974","Qatar"],
+  ["+965","Kuwait"],["+972","Israel"],["+962","Jordan"],["+961","Lebanon"],["+98","Iran"],["+964","Iraq"],["+93","Afghanistan"],["+977","Nepal"],
+  ["+960","Maldives"],["+230","Mauritius"],["+248","Seychelles"],
+].map(([code, country, also]) => ({ q: code, a: country, also: also || [] }));
+
+// GUESS THE FLAG: [ISO code, country]. Flags are shown as images so they work on every TV/laptop.
+QX.flags = [
+  ["gb","United Kingdom"],["us","United States"],["ca","Canada"],["fr","France"],["de","Germany"],["it","Italy"],["es","Spain"],["pt","Portugal"],
+  ["nl","Netherlands"],["be","Belgium"],["ch","Switzerland"],["at","Austria"],["dk","Denmark"],["se","Sweden"],["no","Norway"],["fi","Finland"],
+  ["ie","Ireland"],["is","Iceland"],["pl","Poland"],["cz","Czech Republic"],["hu","Hungary"],["ro","Romania"],["gr","Greece"],["tr","Turkey"],
+  ["ru","Russia"],["ua","Ukraine"],["hr","Croatia"],["rs","Serbia"],["bg","Bulgaria"],["ng","Nigeria"],["gh","Ghana"],["za","South Africa"],
+  ["ke","Kenya"],["ug","Uganda"],["tz","Tanzania"],["et","Ethiopia"],["eg","Egypt"],["ma","Morocco"],["dz","Algeria"],["tn","Tunisia"],
+  ["sn","Senegal"],["cm","Cameroon"],["ci","Ivory Coast"],["zw","Zimbabwe"],["zm","Zambia"],["rw","Rwanda"],["jm","Jamaica"],["tt","Trinidad and Tobago"],
+  ["in","India"],["pk","Pakistan"],["bd","Bangladesh"],["lk","Sri Lanka"],["cn","China"],["jp","Japan"],["kr","South Korea"],["sg","Singapore"],
+  ["my","Malaysia"],["th","Thailand"],["vn","Vietnam"],["id","Indonesia"],["ph","Philippines"],["au","Australia"],["nz","New Zealand"],["mx","Mexico"],
+  ["br","Brazil"],["ar","Argentina"],["cl","Chile"],["co","Colombia"],["pe","Peru"],["ve","Venezuela"],["cu","Cuba"],["ae","United Arab Emirates"],
+  ["sa","Saudi Arabia"],["qa","Qatar"],["kw","Kuwait"],["il","Israel"],["jo","Jordan"],["lb","Lebanon"],["ir","Iran"],["iq","Iraq"],["np","Nepal"],
+  ["mv","Maldives"],["mu","Mauritius"],["sc","Seychelles"],["bb","Barbados"],["sl","Sierra Leone"],["lr","Liberia"],["gm","Gambia"],["bw","Botswana"],
+  ["na","Namibia"],["ao","Angola"],["mz","Mozambique"],["cd","DR Congo"],["so","Somalia"],["sd","Sudan"],["ly","Libya"],["mg","Madagascar"],
+].map(([iso, country]) => ({ q: iso, iso, a: country }));
+
+// THE RIDDLER: riddle, answer, other accepted answers, and a hint shown halfway through.
+QX.riddles = [
+  { q: "What has keys but can't open locks?", a: "A piano", alt: ["Piano", "Keyboard"], hint: "You'll find one in a music room." },
+  { q: "What has to be broken before you can use it?", a: "An egg", alt: ["Egg", "Eggs"], hint: "You might have one for breakfast." },
+  { q: "I'm tall when I'm young and short when I'm old. What am I?", a: "A candle", alt: ["Candle"], hint: "Light me up." },
+  { q: "What month of the year has 28 days?", a: "All of them", alt: ["Every month", "All", "All months", "Every one"], hint: "Don't just think of February." },
+  { q: "What is full of holes but still holds water?", a: "A sponge", alt: ["Sponge"], hint: "You'll find it by the sink." },
+  { q: "What question can you never answer 'yes' to?", a: "Are you asleep?", alt: ["Are you asleep", "Are you sleeping", "Are you dead"], hint: "Think about bedtime." },
+  { q: "What is always in front of you but can't be seen?", a: "The future", alt: ["Future"], hint: "It hasn't happened yet." },
+  { q: "What can you break without ever touching it?", a: "A promise", alt: ["Promise", "Your word"], hint: "You make it with words." },
+  { q: "What goes up but never comes down?", a: "Your age", alt: ["Age"], hint: "Birthdays make it happen." },
+  { q: "What gets wetter the more it dries?", a: "A towel", alt: ["Towel"], hint: "Used after a shower." },
+  { q: "I have branches, but no fruit, trunk or leaves. What am I?", a: "A bank", alt: ["Bank"], hint: "It looks after your money." },
+  { q: "What can't talk but will reply when spoken to?", a: "An echo", alt: ["Echo"], hint: "Try shouting in a cave." },
+  { q: "The more of this there is, the less you see. What is it?", a: "Darkness", alt: ["Dark", "The dark"], hint: "Turn the lights off." },
+  { q: "What has lots of teeth but can't bite?", a: "A comb", alt: ["Comb", "Zip", "Zipper"], hint: "It's for your hair." },
+  { q: "What has a neck but no head?", a: "A bottle", alt: ["Bottle"], hint: "You might drink from it." },
+  { q: "What has hands but can't clap?", a: "A clock", alt: ["Clock", "Watch"], hint: "It tells you something." },
+  { q: "What has one eye but can't see?", a: "A needle", alt: ["Needle"], hint: "Used for sewing." },
+  { q: "What can travel around the world while staying in a corner?", a: "A stamp", alt: ["Stamp"], hint: "Look at an envelope." },
+  { q: "What has a head and a tail but no body?", a: "A coin", alt: ["Coin"], hint: "Flip it to decide." },
+  { q: "What runs but never walks, and has a mouth but never talks?", a: "A river", alt: ["River"], hint: "It flows into the sea." },
+  { q: "The more you take, the more you leave behind. What are they?", a: "Footsteps", alt: ["Footprints", "Steps"], hint: "Walk on the beach." },
+  { q: "What has four legs but can't walk?", a: "A table", alt: ["Table", "Chair"], hint: "You eat Christmas dinner at it." },
+  { q: "What belongs to you, but other people use it more than you do?", a: "Your name", alt: ["Name", "My name"], hint: "People call you by it." },
+  { q: "What comes once in a minute, twice in a moment, but never in a thousand years?", a: "The letter M", alt: ["M", "Letter M"], hint: "Look at the spelling." },
+  { q: "What can fill a room but takes up no space?", a: "Light", alt: ["The light"], hint: "Flick a switch." },
+  { q: "Drop me and I'll crack, but smile at me and I'll smile back. What am I?", a: "A mirror", alt: ["Mirror"], hint: "You'll find one in the bathroom." },
+  { q: "I have cities but no houses, forests but no trees, and water but no fish. What am I?", a: "A map", alt: ["Map", "Atlas"], hint: "It helps you find your way." },
+  { q: "What is so fragile that saying its name breaks it?", a: "Silence", alt: ["Quiet"], hint: "Shhh…" },
+  { q: "What has a thumb and four fingers but isn't alive?", a: "A glove", alt: ["Glove", "Gloves"], hint: "Wear it in winter." },
+  { q: "What kind of band never plays music?", a: "A rubber band", alt: ["Rubber band", "Elastic band", "Hair band", "Wedding band"], hint: "It's stretchy." },
+  { q: "Which building has the most storeys?", a: "A library", alt: ["Library"], hint: "Say 'storeys' out loud." },
+  { q: "What can you catch but not throw?", a: "A cold", alt: ["Cold", "The flu", "Flu"], hint: "Achoo!" },
+  { q: "Which word becomes shorter when you add two letters to it?", a: "Short", alt: ["Shorter"], hint: "The answer is in the question." },
+  { q: "What starts with T, ends with T, and has T in it?", a: "A teapot", alt: ["Teapot"], hint: "Very British." },
+  { q: "What has words but never speaks?", a: "A book", alt: ["Book"], hint: "You'll find lots in a library." },
+  { q: "What has a bottom at the top?", a: "Your legs", alt: ["Legs", "Leg"], hint: "Look down at yourself." },
+];

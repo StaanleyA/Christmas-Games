@@ -1,6 +1,6 @@
 # Family Christmas Games
 
-The TV is the host and everyone's phone is their controller. There are 14 games: Millionaire, The Chase, Catchphrase, Lingo, Countdown, Price is Right, Pointless, The 1% Club, Connect 4, Family Fortunes, Blankety Blank, Hangman, Guess the Country and Mastermind. Up to 8 players, playing as individuals or in 2–4 teams.
+The TV is the host and everyone's phone is their controller. There are 19 games, listed A–Z in the lobby. Prices, survey numbers and facts in `questions.js` are made up or approximate in places, so edit them to taste.
 
 ## Put it online (GitHub Pages, free)
 1. Create a new **public** repo on GitHub, e.g. `xmas-games`.

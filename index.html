@@ -323,6 +323,23 @@ input{font-family:inherit}
 #phMain{min-height:6em}
 #phone{height:100vh;height:100dvh}
 #phCtl{max-height:62dvh}
+.resgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:2em;width:min(100%,80em);align-items:start}
+.resgrid .podium{width:100%}
+.qsum{background:var(--panel);border:1px solid var(--line);padding:.7em .9em;text-align:left}
+.qsum h3{font-size:.75em;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.12em;margin-bottom:.5em}
+.qs{display:grid;grid-template-columns:1.6em 1fr 3.2em;gap:.6em;align-items:center;padding:.25em 0;border-top:1px solid var(--line);font-size:.8em}
+.qs .qn{color:var(--muted);text-align:center}
+.qs .qq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qs .qq small{display:block;color:var(--verd-hi);font-size:.85em;overflow:hidden;text-overflow:ellipsis}
+.qs .qc{text-align:right;font-family:var(--display);font-weight:700;color:var(--gold)}
+.qs .qc.all{color:var(--verd-hi)}.qs .qc.none{color:var(--muted)}
+.revscore{font-size:1.2em}.revscore b{color:var(--gold);font-family:var(--display);font-size:1.4em}
+.revlist{text-align:left;display:grid;gap:.5em}
+.revlist h3{font-size:.8em;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:500}
+.revq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold);padding:.6em .8em}
+.revq .rq{font-weight:600;margin-bottom:.25em}
+.revq .ry{color:var(--muted);font-size:.9em}
+.revq .ra{color:var(--verd-hi);font-size:.95em;font-weight:600}
 </style>
 </head>
 <body>
@@ -332,6 +349,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=9"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

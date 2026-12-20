@@ -589,16 +589,37 @@ function podiumHTML(scores) {
     <div class="pts">${s.pts}</div></div>`).join('')}</div>`;
 }
 
+
+/* ---------- per-question log for the end-of-game breakdown ---------- */
+function logQ(q, ans, pids, fn) {
+  if (!H.game) return;
+  (H.game.log = H.game.log || []).push({ q: String(q), a: String(ans), r: Object.fromEntries(pids.map((pid) => [pid, fn(pid)])) });
+}
+
 async function showResults(meta) {
   const sc = H.game.scores;
   for (const [k, v] of Object.entries(sc)) H.totals[k] = (H.totals[k] || 0) + v;
   const ranked = rankSides(sc);
-  stage.innerHTML = `<div class="center"><div class="title">${meta.ico} ${meta.name}: Results</div>${podiumHTML(sc)}
-    <div class="subtitle">Overall scores across all games are shown at the top in the lobby.</div></div>`;
+  const log = (H.game.log || []).filter((x) => Object.keys(x.r).length);
+  let qsum = '';
+  if (log.length) {
+    const MAX = 14;
+    qsum = `<div class="qsum"><h3>Question by question</h3>${log.slice(0, MAX).map((x, i) => {
+      const vals = Object.values(x.r), right = vals.filter((v) => v.ok).length, tot = vals.length;
+      return `<div class="qs"><span class="qn">${i + 1}</span><span class="qq">${esc(x.q)}<small>${esc(x.a)}</small></span><span class="qc ${right === tot ? 'all' : right === 0 ? 'none' : ''}">${right}/${tot}</span></div>`;
+    }).join('')}${log.length > MAX ? `<div class="subtitle" style="font-size:.8em">+ ${log.length - MAX} more</div>` : ''}</div>`;
+  }
+  stage.innerHTML = `<div class="center"><div class="title">${meta.ico} ${meta.name}: Results</div>
+    <div class="${qsum ? 'resgrid' : ''}">${podiumHTML(sc)}${qsum}</div>
+    <div class="subtitle">${qsum ? 'Check your phone to see which ones you got wrong. ' : ''}Overall scores across all games are shown at the top in the lobby.</div></div>`;
   SFX.good();
   setView((p) => {
     const s = sideOf(p.pid); const r = ranked.find((x) => s && x.id === s.id);
-    return { screen: 'wait', title: r ? (r.rank === 1 ? '🏆 You won!' : `You came ${ordinal(r.rank)}`) : 'Game over', msg: r ? `${r.pts} points this game` : '' };
+    const title = r ? (r.rank === 1 ? '🏆 You won!' : `You came ${ordinal(r.rank)}`) : 'Game over';
+    const mine = log.filter((x) => x.r[p.pid]);
+    if (!mine.length) return { screen: 'wait', title, msg: r ? `${r.pts} points this game` : '' };
+    const wrong = mine.filter((x) => !x.r[p.pid].ok).map((x) => ({ q: x.q, a: x.a, yours: x.r[p.pid].yours || '', pass: !!x.r[p.pid].pass }));
+    return { screen: 'review', title, msg: r ? `${r.pts} points this game` : '', right: mine.length - wrong.length, total: mine.length, wrong };
   });
   await waitControl([{ id: 'lobby', label: 'Back to lobby ▶' }]);
 }
@@ -740,6 +761,7 @@ GAMES.millionaire = async function () {
       if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
     }
     opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    logQ(q.q, opts[correct], elig, (pid) => { const x = answers.get(pid); return { ok: !!x && !x.pass && x.value === correct, pass: !!(x && x.pass), yours: !x ? 'No answer' : x.pass ? 'Passed' : opts[x.value] }; });
     if (winners.length) SFX.good(); else SFX.bad();
     banner((winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>')
       + (passers.length ? ` &nbsp; <span class="y">⏭ ${passers.map(pname).join(', ')} (+${Math.round(base / 2)})</span>` : ''));
@@ -815,6 +837,7 @@ GAMES.chase = async function () {
       banner(`😈 The Chaser says… <span class="y">${'ABC'[chaserPick]}</span>`);
       await sleep(1600);
       opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    logQ(q.q, opts[correct], elig, (pid) => { const x = answers.get(pid); return { ok: !!x && !x.pass && x.value === correct, pass: !!(x && x.pass), yours: !x ? 'No answer' : x.pass ? 'Passed' : opts[x.value] }; });
       const moved = [];
       for (const s of active) {
         const members = s.members.filter((pid) => elig.includes(pid));
@@ -1399,6 +1422,7 @@ GAMES.pointless = async function () {
       await sleep(300);
     }
     const pointless = q.answers.filter((e) => e.n <= 1).map((e) => e.a);
+    logQ(q.q, 'Rarest: ' + q.answers.slice().sort((x, y) => x.n - y.n).slice(0, 3).map((e) => e.a).join(', '), elig, (pid) => { const r = rows.find((x) => x.pid === pid); return { ok: !!(r && r.e), yours: (r && r.raw) || 'No answer' }; });
     $('#pex').innerHTML = pointless.length ? `Pointless (or nearly) answers: <b style="color:var(--gold)">${pointless.slice(0, 8).map(esc).join(', ')}</b>` : '';
     setView((p) => { const r = rows.find((x) => x.pid === p.pid); return !r ? { screen: 'wait', title: '👀 Watch the TV' } : r.e ? { screen: 'wait', title: r.score === 0 ? '🎯 POINTLESS! +150' : `Score ${r.score}: +${r.pts}`, msg: r.e.a } : { screen: 'wait', title: '❌ Not a valid answer', msg: 'Scores 100 and no points' }; });
     await autoNext(n < qs.length - 1 ? 'Next question ▶' : 'See results ▶');
@@ -1432,6 +1456,7 @@ GAMES.onepct = async function () {
     banner('<span class="y">Answers locked…</span>'); await sleep(1500);
     for (const [pid, a] of answers) { const who = $(`#opt${a.value} .who`), p = H.players.get(pid); if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`); }
     opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    logQ(q.q, opts[correct], elig, (pid) => { const x = answers.get(pid); return { ok: !!x && !x.pass && x.value === correct, pass: !!(x && x.pass), yours: !x ? 'No answer' : x.pass ? 'Passed' : opts[x.value] }; });
     const out = [];
     for (const pid of elig) {
       if (answers.get(pid)?.value === correct) awardEach(pid, 110 - q.pct);
@@ -1571,6 +1596,7 @@ GAMES.fortunes = async function () {
     if (misses.length) { SFX.bad(); banner(`<span class="r">✕ ${misses.map((m) => `${pname(m.pid)} (“${esc(m.raw || '-')}”)`).join(', ')}</span>`); }
     await sleep(1200);
     for (let i = A.length - 1; i >= 0; i--) if (!hits[i].length) { reveal(i); await sleep(450); }
+    logQ(q.q, `Top answer: ${A[0].a}`, elig, (pid) => ({ ok: !!res[pid], yours: String(answers.get(pid)?.value || '') || 'No answer' }));
     setView((p) => { const e = res[p.pid]; return e ? { screen: 'wait', title: `✅ ${e.a}`, msg: `${e.n} people said that: +${e.n}` } : { screen: 'wait', title: '✕ Not on the board', msg: `Top answer: ${A[0].a}` }; });
     await autoNext(n < qs.length - 1 ? 'Next round ▶' : 'See results ▶');
   }
@@ -1703,7 +1729,7 @@ GAMES.country = async function () {
   for (let n = 0; n < cs.length; n++) {
     const c = cs[n], names = [c.name, ...(c.alt || [])];
     let shown = 0;
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {};
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Country ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
       <div class="facts" id="facts">${c.facts.map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -1720,7 +1746,7 @@ GAMES.country = async function () {
       lastT[p.pid] = now;
       const g = String(d.value || '').trim();
       if (g && fuzzyMatch(g, names)) { const pts = PTS[shown - 1]; solved.set(p.pid, { pts, fact: shown }); awardEach(p.pid, pts); SFX.lock(); }
-      else { wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
+      else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
       chips(); sendView(p);
     };
     chips();
@@ -1740,6 +1766,7 @@ GAMES.country = async function () {
     }
     for (let i = 0; i < 5; i++) { const el = $('#f' + i); if (el && !el.classList.contains('open')) { el.classList.add('open'); el.querySelector('.ftxt').textContent = c.facts[i]; } }
     SFX.good();
+    logQ(`Country with: “${c.facts[0]}”`, c.name, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
     banner(`<span style="font-size:1.6em">${esc(c.flag || '')}</span> It's <span class="y">${esc(c.name)}</span>!`);
     setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${c.name}! +${s.pts}`, msg: `You got it after fact ${s.fact}` } : { screen: 'wait', title: `It was ${c.name}`, msg: 'No points this time' }; });
     await autoNext(n < cs.length - 1 ? 'Next country ▶' : 'See results ▶');
@@ -1797,6 +1824,7 @@ GAMES.mastermind = async function () {
         else if (a === correct) { score++; SFX.good(); $(`#opt${correct}`).classList.add('correct'); }
         else { SFX.bad(); const el = $(`#opt${a}`); if (el) el.classList.add('wrong'); $(`#opt${correct}`).classList.add('correct'); }
         $('#mms').textContent = score; $('#mmp').textContent = passes;
+        logQ(q.q, opts[correct], side.members.filter((pid) => H.players.get(pid)), (pid) => ({ ok: a === correct, pass: a === opts.length, yours: a === opts.length ? 'Passed' : (opts[a] || 'No answer') }));
         await sleep(650);
       }
     } finally { stopT(); }
@@ -1810,7 +1838,7 @@ GAMES.mastermind = async function () {
 };
 
 /* ---------------- GUESS THE ... (shared 4-option quiz engine) ---------------- */
-async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask }) {
+async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label }) {
   const qs = freshPick(key, items, n);
   const allAnswers = [...new Set(items.map((x) => x.a))];
   for (let i = 0; i < qs.length; i++) {
@@ -1842,6 +1870,7 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask }) {
       if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
     }
     opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    logQ((label ? label(it) : it.q), opts[correct], elig, (pid) => { const x = answers.get(pid); return { ok: !!x && !x.pass && x.value === correct, pass: !!(x && x.pass), yours: !x ? 'No answer' : x.pass ? 'Passed' : opts[x.value] }; });
     if (winners.length) SFX.good(); else SFX.bad();
     banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
     setView((p) => { const r = res[p.pid]; return !r ? { screen: 'wait', title: '⏱️ Too slow!', msg: `It was ${it.a}` } : r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: it.a } : { screen: 'wait', title: '❌ Wrong', msg: `It was ${it.a}` }; });
@@ -1849,19 +1878,19 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask }) {
   }
 }
 GAMES.postcode = () => guessQuiz({
-  key: 'postcode', items: window.QUESTIONS.postcodes, ask: 'Which town or city is this postcode area?',
+  key: 'postcode', items: window.QUESTIONS.postcodes, ask: 'Which town or city is this postcode area?', label: (it) => `Postcode area ${it.q}`,
   prompt: (it) => `<div class="pcode">${esc(it.q)}1<span>${rand(9) + 1}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}</span></div>`,
 });
 GAMES.currency = () => guessQuiz({
-  key: 'currency', items: window.QUESTIONS.currencies, ask: 'Which country uses this currency?',
+  key: 'currency', items: window.QUESTIONS.currencies, ask: 'Which country uses this currency?', label: (it) => `${it.sym} ${it.name}`,
   prompt: (it) => `<div class="cur"><div class="sym">${esc(it.sym)}</div><div class="cname">${esc(it.name)}</div></div>`,
 });
 GAMES.dialling = () => guessQuiz({
-  key: 'dialling', items: window.QUESTIONS.dialling, ask: 'Which country has this dialling code?',
+  key: 'dialling', items: window.QUESTIONS.dialling, ask: 'Which country has this dialling code?', label: (it) => `Dialling code ${it.q}`,
   prompt: (it) => `<div class="dial">📞 <b>${esc(it.q)}</b></div>`,
 });
 GAMES.flag = () => guessQuiz({
-  key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?',
+  key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?', label: (it) => 'Flag ' + String.fromCodePoint(...it.iso.toUpperCase().split('').map((c) => 127397 + c.charCodeAt(0))),
   prompt: (it) => `<img class="flagimg" src="https://flagcdn.com/w640/${esc(it.iso)}.png" alt="Flag" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'flagemoji',textContent:String.fromCodePoint(...'${esc(it.iso)}'.toUpperCase().split('').map(c=>127397+c.charCodeAt(0)))}))">`,
 });
 
@@ -1871,7 +1900,7 @@ GAMES.riddler = async function () {
   const SECS = 60, HINT_AT = 30;
   for (let n = 0; n < rs.length; n++) {
     const r = rs[n], names = [r.a, ...(r.alt || [])];
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {};
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Riddle ${n + 1} of ${rs.length} · guess as often as you like. Faster = more points</div>
       <div class="riddle pop">🎩 ${esc(r.q)}</div><div class="rhint" id="rhint"></div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -1891,7 +1920,7 @@ GAMES.riddler = async function () {
         lastT[p.pid] = now;
         const g = String(d.value || '').trim();
         if (g && fuzzyMatch(g, names)) { const pts = ptsNow(); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
-        else { wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again! ${hintShown ? '💡 ' + (r.hint || '') : ''}`; }
+        else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again! ${hintShown ? '💡 ' + (r.hint || '') : ''}`; }
         chips(); sendView(p);
         if (allDone()) done();
       };
@@ -1903,6 +1932,7 @@ GAMES.riddler = async function () {
       return () => { clearTimeout(ht); stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
     });
     SFX.good();
+    logQ(r.q, r.a, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
     banner(`It's <span class="y">${esc(r.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
     setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${r.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${r.a}`, msg: 'No points this time' }));
     await autoNext(n < rs.length - 1 ? 'Next riddle ▶' : 'See results ▶');
@@ -2014,6 +2044,7 @@ function localLocked(t = 'Sent ✓') { $('#phMain').innerHTML = `<h2>${esc(t)}</
 
 function drawMain(v) {
   const m = $('#phMain');
+  m.style.justifyContent = '';
   if (v.screen === 'buzz') {
     m.innerHTML = '<button class="buzz" id="buzz">BUZZ!</button>';
     try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* ignore */ }
@@ -2053,6 +2084,13 @@ function drawMain(v) {
     $('#tgo').onclick = go;
     inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+  } else if (v.screen === 'review') {
+    const w = v.wrong || [];
+    m.style.justifyContent = 'flex-start';
+    m.innerHTML = `<h2>${esc(v.title)}</h2><p>${esc(v.msg || '')}</p>
+      <div class="revscore">You got <b>${Number(v.right) || 0}/${Number(v.total) || 0}</b> right</div>
+      ${w.length ? `<div class="revlist"><h3>${w.length === 1 ? 'The one you missed' : `The ${w.length} you missed`}</h3>${w.map((x) => `<div class="revq"><div class="rq">${esc(x.q)}</div>
+        <div class="ry">${x.pass ? '⏭ You passed' : `✕ You said: ${esc(x.yours || 'No answer')}`}</div><div class="ra">✓ ${esc(x.a)}</div></div>`).join('')}</div>` : '<p style="color:var(--verd-hi)">🎉 You didn\'t miss a single one!</p>'}`;
   } else if (v.screen === 'hangman') {
     const used = new Set(v.used || []);
     m.innerHTML = `<h2>${esc(v.title)}</h2><div class="azpad">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => `<button data-l="${ch}" ${used.has(ch) ? 'disabled' : ''}>${ch}</button>`).join('')}</div>

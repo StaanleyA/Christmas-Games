@@ -342,6 +342,19 @@ function waitControl(buttons) {
   });
 }
 
+
+/* Auto-advance after a reveal: counts down 5s; host or captain can skip (Next) or Pause. */
+function autoNext(label, secs = 5) {
+  return pend((done) => {
+    let left = secs, paused = false;
+    const draw = () => setControls(paused ? [{ id: 'next', label }] : [{ id: 'next', label: `${label} (${left})` }, { id: 'pause', label: '⏸ Pause' }]);
+    draw();
+    H.onControl = (id) => { if (id === 'next') done(); else if (id === 'pause') { paused = true; draw(); } };
+    const iv = setInterval(() => { if (paused) return; left--; if (left <= 0) done(); else draw(); }, 1000);
+    return () => { clearInterval(iv); H.onControl = null; setControls([]); };
+  });
+}
+
 function timerHTML() { return `<div class="timerwrap"><div class="timer" id="tvTimer"><div style="width:100%"></div></div><div class="tnum" id="tvTnum"></div></div>`; }
 function runTimer(seconds, onEnd, total = seconds) {
   const t0 = performance.now(); let lastSec = null;
@@ -737,7 +750,7 @@ GAMES.millionaire = async function () {
       if (r.pass) return { screen: 'wait', title: `⏭ Passed: +${r.pts}`, msg: `The answer was ${ans}` };
       return r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: '' } : { screen: 'wait', title: '❌ Wrong', msg: `The answer was ${ans}` };
     });
-    await waitControl([{ id: 'next', label: i < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+    await autoNext(i < qs.length - 1 ? 'Next question ▶' : 'See results ▶');
   }
 };
 
@@ -829,7 +842,7 @@ GAMES.chase = async function () {
         return { screen: 'wait', title: moved.includes(s.id) ? `✅ +${PTS_RIGHT}, one step closer!` : '❌ No move', msg: `${total[s.id]} points · ${HOME - t.pos} step(s) from home · Chaser is ${t.pos - chaser} behind` };
       });
       const still = ss.some((s) => st.get(s.id).state === 'play');
-      await waitControl([{ id: 'next', label: still && n < qs.length - 1 ? 'Next question ▶' : 'End of round ▶' }]);
+      await autoNext(still && n < qs.length - 1 ? 'Next question ▶' : 'End of round ▶');
     }
 
     // anyone still running when the questions run out is safe
@@ -855,7 +868,7 @@ GAMES.chase = async function () {
       <div class="podium">${[...alive, ...out].map((s) => `<div class="prow ${out.includes(s) ? '' : 'first'}"><div class="pos">${out.includes(s) ? '❌' : '✅'}</div><div>${esc(s.name)}</div><div class="pts">${total[s.id] || 0}</div></div>`).join('')}</div></div>`;
     if (out.length) SFX.bad(); else SFX.reveal();
     setView((p) => { const s = sideOf(p.pid); return out.some((x) => s && x.id === s.id) ? { screen: 'wait', title: '❌ Knocked out!', msg: `${total[s.id]} points` } : alive.some((x) => s && x.id === s.id) ? { screen: 'wait', title: alive.length === 1 ? '🏆 You beat the Chaser!' : '✅ Through to the next round!', msg: `${total[s.id]} points` } : { screen: 'wait', title: '👀 Watch the TV', msg: '' }; });
-    await waitControl([{ id: 'next', label: alive.length > 1 ? `Round ${round + 1} ▶` : 'Crown the winner ▶' }]);
+    await autoNext(alive.length > 1 ? `Round ${round + 1} ▶` : 'Crown the winner ▶');
   }
   if (knockout) {
     let champ = alive.length === 1 ? alive[0] : alive.slice().sort((x, y) => (total[y.id] || 0) - (total[x.id] || 0))[0];
@@ -864,7 +877,7 @@ GAMES.chase = async function () {
       stage.innerHTML = `<div class="center"><div style="font-size:6em" class="pop">🏆</div><div class="title">${esc(champ.name)} beat the Chaser!</div><div class="subtitle">+${PTS_WIN} winner's bonus · ${total[champ.id]} points</div></div>`;
       SFX.good();
       setView((p) => (champ.members.includes(p.pid) ? { screen: 'wait', title: '🏆 You won The Chase!', msg: `+${PTS_WIN} bonus` } : { screen: 'wait', title: `${champ.name} won`, msg: '' }));
-      await waitControl([{ id: 'next', label: 'See results ▶' }]);
+      await autoNext('See results ▶');
     }
   }
 };
@@ -1197,7 +1210,7 @@ async function cdLetters(roundNo) {
   if (cands.length) showBestWithDefinition(cands, bestLen);
   SFX.good();
   setView((p) => { const r = rows.find((x) => x.pid === p.pid); return r && r.ok ? { screen: 'wait', title: `✅ ${r.w}`, msg: `${r.len} letters` } : { screen: 'wait', title: '❌ No score', msg: r ? r.why : '' }; });
-  await waitControl([{ id: 'next', label: 'Next round ▶' }]);
+  await autoNext('Next round ▶');
 }
 
 async function cdNumbers() {
@@ -1238,7 +1251,7 @@ async function cdNumbers() {
     + `<div class="subtitle">${sol.diff === 0 ? 'One way to do it' : `Closest possible (${sol.value})`}: <b style="color:var(--gold)">${esc(sol.expr)}</b></div>`;
   SFX.good();
   setView((p) => { const r = rows.find((x) => x.pid === p.pid); return r && r.ok ? { screen: 'wait', title: r.diff === 0 ? '🎯 Spot on!' : `${r.value}: ${r.diff} away`, msg: `${ptsFor(r.diff)} points` } : { screen: 'wait', title: '❌ No score', msg: r ? r.err : '' }; });
-  await waitControl([{ id: 'next', label: 'Next round ▶' }]);
+  await autoNext('Next round ▶');
 }
 
 async function cdConundrum() {
@@ -1339,7 +1352,7 @@ GAMES.price = async function () {
       + (bestUnder === null ? '<div class="subtitle">Everyone went over! No winner.</div>' : '');
     if (bestUnder !== null) SFX.good(); else SFX.bad();
     setView((p) => { const r = rows.find((x) => x.pid === p.pid); return { screen: 'wait', title: r && r.pts >= 100 ? `🏆 Closest! +${r.pts}` : r && r.pts ? `+${r.pts}` : r && r.note === 'over' ? '❌ You went over' : 'No points', msg: `Actual price: ${money(price)}` }; });
-    await waitControl([{ id: 'next', label: n < items.length - 1 ? 'Next item ▶' : 'See results ▶' }]);
+    await autoNext(n < items.length - 1 ? 'Next item ▶' : 'See results ▶');
   }
 };
 
@@ -1388,7 +1401,7 @@ GAMES.pointless = async function () {
     const pointless = q.answers.filter((e) => e.n <= 1).map((e) => e.a);
     $('#pex').innerHTML = pointless.length ? `Pointless (or nearly) answers: <b style="color:var(--gold)">${pointless.slice(0, 8).map(esc).join(', ')}</b>` : '';
     setView((p) => { const r = rows.find((x) => x.pid === p.pid); return !r ? { screen: 'wait', title: '👀 Watch the TV' } : r.e ? { screen: 'wait', title: r.score === 0 ? '🎯 POINTLESS! +150' : `Score ${r.score}: +${r.pts}`, msg: r.e.a } : { screen: 'wait', title: '❌ Not a valid answer', msg: 'Scores 100 and no points' }; });
-    await waitControl([{ id: 'next', label: n < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+    await autoNext(n < qs.length - 1 ? 'Next question ▶' : 'See results ▶');
   }
 };
 
@@ -1429,7 +1442,7 @@ GAMES.onepct = async function () {
     banner(`${stillIn.length ? `<span class="g">✅ Still in: ${stillIn.map(pname).join(', ')}</span>` : '<span class="r">Everyone is out!</span>'}${out.length ? ` &nbsp; <span class="r">❌ Out: ${out.map(pname).join(', ')}</span>` : ''}`);
     setView((p) => (stillIn.includes(p.pid) ? { screen: 'wait', title: '✅ Still in!', msg: `+${110 - q.pct} points` } : out.includes(p.pid) ? { screen: 'wait', title: "❌ You're out", msg: `The answer was ${'ABCD'[correct]}: ${opts[correct]}` } : { screen: 'wait', title: "You're out", msg: 'Watch the TV' }));
     const last = n === qs.length - 1 || !stillIn.length;
-    await waitControl([{ id: 'next', label: last ? 'Finish ▶' : `Next: the ${qs[n + 1].pct}% question ▶` }]);
+    await autoNext(last ? 'Finish ▶' : `Next: the ${qs[n + 1].pct}% question ▶`);
     if (!stillIn.length) break;
   }
   const club = [...alive].filter((pid) => H.players.has(pid));
@@ -1438,7 +1451,7 @@ GAMES.onepct = async function () {
     stage.innerHTML = `<div class="center"><div class="pctbadge pop">Welcome to the 1% Club</div><div class="title">${club.map(pname).join(', ')}</div><div class="subtitle">+150 bonus points each</div></div>`;
     SFX.good();
     setView((p) => (club.includes(p.pid) ? { screen: 'wait', title: "🧠 You're in the 1% Club!", msg: '+150 bonus' } : { screen: 'wait', title: '👀 Watch the TV' }));
-    await waitControl([{ id: 'next', label: 'See results ▶' }]);
+    await autoNext('See results ▶');
   }
 };
 
@@ -1559,7 +1572,7 @@ GAMES.fortunes = async function () {
     await sleep(1200);
     for (let i = A.length - 1; i >= 0; i--) if (!hits[i].length) { reveal(i); await sleep(450); }
     setView((p) => { const e = res[p.pid]; return e ? { screen: 'wait', title: `✅ ${e.a}`, msg: `${e.n} people said that: +${e.n}` } : { screen: 'wait', title: '✕ Not on the board', msg: `Top answer: ${A[0].a}` }; });
-    await waitControl([{ id: 'next', label: n < qs.length - 1 ? 'Next round ▶' : 'See results ▶' }]);
+    await autoNext(n < qs.length - 1 ? 'Next round ▶' : 'See results ▶');
   }
 };
 
@@ -1605,7 +1618,7 @@ GAMES.blankety = async function () {
     if (matched) SFX.good(); else SFX.bad();
     banner(matched ? '' : '<span class="r">No matches this time!</span>');
     setView((p) => (res[p.pid] ? { screen: 'wait', title: `🎉 Matched! +${res[p.pid]}`, msg: '' } : { screen: 'wait', title: 'No match', msg: 'Nobody wrote the same as you' }));
-    await waitControl([{ id: 'next', label: n < prompts.length - 1 ? 'Next round ▶' : 'See results ▶' }]);
+    await autoNext(n < prompts.length - 1 ? 'Next round ▶' : 'See results ▶');
   }
 };
 
@@ -1729,7 +1742,7 @@ GAMES.country = async function () {
     SFX.good();
     banner(`<span style="font-size:1.6em">${esc(c.flag || '')}</span> It's <span class="y">${esc(c.name)}</span>!`);
     setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${c.name}! +${s.pts}`, msg: `You got it after fact ${s.fact}` } : { screen: 'wait', title: `It was ${c.name}`, msg: 'No points this time' }; });
-    await waitControl([{ id: 'next', label: n < cs.length - 1 ? 'Next country ▶' : 'See results ▶' }]);
+    await autoNext(n < cs.length - 1 ? 'Next country ▶' : 'See results ▶');
   }
 };
 
@@ -1832,7 +1845,7 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask }) {
     if (winners.length) SFX.good(); else SFX.bad();
     banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
     setView((p) => { const r = res[p.pid]; return !r ? { screen: 'wait', title: '⏱️ Too slow!', msg: `It was ${it.a}` } : r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: it.a } : { screen: 'wait', title: '❌ Wrong', msg: `It was ${it.a}` }; });
-    await waitControl([{ id: 'next', label: i < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+    await autoNext(i < qs.length - 1 ? 'Next question ▶' : 'See results ▶');
   }
 }
 GAMES.postcode = () => guessQuiz({
@@ -1892,7 +1905,7 @@ GAMES.riddler = async function () {
     SFX.good();
     banner(`It's <span class="y">${esc(r.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
     setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${r.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${r.a}`, msg: 'No points this time' }));
-    await waitControl([{ id: 'next', label: n < rs.length - 1 ? 'Next riddle ▶' : 'See results ▶' }]);
+    await autoNext(n < rs.length - 1 ? 'Next riddle ▶' : 'See results ▶');
   }
 };
 

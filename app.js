@@ -1,0 +1,1173 @@
+'use strict';
+/* =====================================================================
+   Family Christmas Games — TV is the host, phones are the controllers.
+   Networking: PeerJS (WebRTC). The TV opens a room; phones connect to it.
+   ===================================================================== */
+
+const PREFIX = 'famxmasgames-v1-';
+const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
+const COLORS = ['#6F8FD1', '#3FA39C', '#C9A84C', '#E8ECF3', '#A9BEE6', '#8CCFC9', '#E3CF92', '#8C95A6'];
+const TEAMS = [
+  { id: 't0', name: 'Team Holly', color: '#3FA39C' },
+  { id: 't1', name: 'Team Star', color: '#C9A84C' },
+  { id: 't2', name: 'Team Frost', color: '#6F8FD1' },
+  { id: 't3', name: 'Team Snow', color: '#E8ECF3' },
+];
+
+const app = document.getElementById('app');
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (arr, n) => shuffle(arr).slice(0, n);
+const rand = (n) => Math.floor(Math.random() * n);
+const initials = (n) => (String(n || '?').trim().charAt(0) || '?').toUpperCase();
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)] || 'th');
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+};
+
+/* ---------------- snow ---------------- */
+function makeSnow() {
+  const s = $('#snow'); if (!s) return;
+  let h = '';
+  for (let i = 0; i < 28; i++) {
+    h += `<i style="left:${rand(100)}%;font-size:${8 + rand(14)}px;animation-duration:${9 + rand(14)}s;animation-delay:-${rand(20)}s">❄</i>`;
+  }
+  s.innerHTML = h;
+}
+
+/* ---------------- sound ---------------- */
+let AC = null;
+function audioInit() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.resume) AC.resume(); } catch (e) { /* no audio */ } }
+function tone(f, d = 0.15, type = 'sine', vol = 0.15, when = 0) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) { /* ignore */ }
+}
+const SFX = {
+  buzz() { tone(220, 0.35, 'square', 0.12); },
+  lock() { tone(660, 0.08, 'sine', 0.1); },
+  good() { tone(523, 0.12); tone(659, 0.12, 'sine', 0.15, 0.12); tone(784, 0.3, 'sine', 0.15, 0.24); },
+  bad() { tone(200, 0.3, 'sawtooth', 0.08); tone(150, 0.4, 'sawtooth', 0.08, 0.2); },
+  tick() { tone(1000, 0.03, 'square', 0.04); },
+  join() { tone(880, 0.08); tone(1175, 0.12, 'sine', 0.15, 0.08); },
+  reveal() { tone(440, 0.06, 'triangle', 0.08); },
+};
+
+let wakeLockObj = null;
+async function wakeLock() {
+  try { if ('wakeLock' in navigator) wakeLockObj = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wakeLockObj) wakeLock(); });
+
+/* =====================================================================
+   HOME
+   ===================================================================== */
+function renderHome() {
+  app.innerHTML = `<div id="tv"><div></div><div id="stage"><div class="home">
+    <h1>Family <span>Christmas</span><br>Game Night</h1><div class="brandline">An Estratega production</div>
+    <p class="subtitle">On the TV, press Host. On phones, scan the QR code that appears on the TV.</p>
+    <div class="row"><button class="btn" id="hostBtn" style="font-size:1.4em">📺 Host on this screen</button></div>
+    <div class="row"><input id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off"><button class="btn ghost" id="joinBtn">📱 Join with code</button></div>
+  </div></div><div></div></div>`;
+  $('#hostBtn').onclick = hostStart;
+  const go = () => { const c = $('#codeIn').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) startPlayer(c); };
+  $('#joinBtn').onclick = go;
+  $('#codeIn').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+/* =====================================================================
+   HOST (TV)
+   ===================================================================== */
+const H = {
+  peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2,
+  totals: {}, game: null, view: 'lobby', viewFn: null, controls: [], onControl: null,
+  inputHandler: null, token: 0, pending: new Set(), colorIdx: 0, words: null,
+};
+let stage = null;
+
+function loadWords() {
+  fetch('words.txt').then((r) => (r.ok ? r.text() : '')).then((t) => {
+    if (t && t.length > 1000) H.words = new Set(t.split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter(Boolean));
+  }).catch(() => {});
+}
+
+function hostStart() {
+  audioInit(); wakeLock(); loadWords();
+  try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+  app.innerHTML = `<div id="tv">
+    <div id="tvTop"><button class="btn ghost" id="lobbyBtn" style="font-size:.8em;padding:.4em 1em">⌂ Lobby</button><div class="code"></div><div id="scorebar"></div></div>
+    <div id="stage"><div class="center"><div class="title">Opening the room…</div></div></div>
+    <div id="tvBottom"></div></div>`;
+  stage = $('#stage');
+  $('#lobbyBtn').onclick = () => {
+    if (H.game && !confirm('End this game and go back to the lobby? Scores from this game will be lost.')) return;
+    abortAll(); H.game = null; renderLobby();
+  };
+  document.addEventListener('keydown', onTvKey);
+  openRoom();
+}
+
+function stageMsg(t, sub = '') { stage.innerHTML = `<div class="center"><div class="title">${esc(t)}</div><div class="subtitle">${esc(sub)}</div></div>`; }
+
+function openRoom() {
+  if (typeof Peer === 'undefined') { stageMsg('Could not load the connection library', 'Check the internet connection and refresh the page.'); return; }
+  H.code = Array.from({ length: 4 }, () => CODE_CHARS[rand(CODE_CHARS.length)]).join('');
+  const peer = new Peer(PREFIX + H.code, { debug: 1 });
+  H.peer = peer;
+  peer.on('open', () => {
+    H.open = true;
+    $('#tvTop .code').innerHTML = `<small>Room</small>${H.code}`;
+    renderLobby();
+  });
+  peer.on('connection', (conn) => {
+    conn.on('data', (d) => onHostData(conn, d));
+    conn.on('close', () => onHostClose(conn));
+    conn.on('error', () => onHostClose(conn));
+  });
+  peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed) { try { peer.reconnect(); } catch (e) { /* ignore */ } } }, 1500); });
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id') { peer.destroy(); openRoom(); return; }
+    if (e.type === 'peer-unavailable') return;
+    console.warn('Peer error', e.type, e);
+    if (!H.open) stageMsg('Connection problem (' + e.type + ')', 'Refresh the page to try again.');
+  });
+}
+
+function joinUrl() { return location.origin + location.pathname + '?join=' + H.code; }
+
+function onHostData(conn, d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'hello') {
+    const pid = String(d.pid || '').slice(0, 40);
+    if (!pid) return;
+    let name = String(d.name || '').trim().replace(/\s+/g, ' ').slice(0, 14) || 'Player';
+    let p = H.players.get(pid);
+    if (p) {
+      if (p.conn && p.conn !== conn) { try { p.conn.close(); } catch (e) { /* ignore */ } }
+      p.conn = conn; p.connected = true;
+    } else {
+      if (H.players.size >= 8) { try { conn.send({ t: 'full' }); } catch (e) { /* ignore */ } setTimeout(() => conn.close(), 800); return; }
+      const taken = new Set([...H.players.values()].map((x) => x.name.toLowerCase()));
+      const base = name; let n = 2;
+      while (taken.has(name.toLowerCase())) name = base.slice(0, 11) + ' ' + (n++);
+      p = { pid, name, conn, connected: true, color: COLORS[H.colorIdx++ % COLORS.length], team: smallestTeam(), joinedAt: Date.now() };
+      H.players.set(pid, p);
+      SFX.join();
+    }
+    conn.pid = pid;
+    onRosterChange();
+    return;
+  }
+  const p = H.players.get(conn.pid);
+  if (!p || p.conn !== conn) return;
+  if (d.t === 'input') { if (H.inputHandler) H.inputHandler(p, d); }
+  else if (d.t === 'ctl') { if (vip() === p) triggerControl(String(d.id)); }
+}
+
+function onHostClose(conn) {
+  const p = H.players.get(conn.pid);
+  if (p && p.conn === conn) { p.connected = false; p.conn = null; onRosterChange(); }
+}
+
+function onRosterChange() {
+  if (H.view === 'lobby') renderLobby(); else { renderScorebar(); refreshPhones(); }
+}
+
+function smallestTeam() {
+  const counts = Array(H.teamCount).fill(0);
+  for (const p of H.players.values()) if (p.team < H.teamCount) counts[p.team]++;
+  return counts.indexOf(Math.min(...counts));
+}
+function playersSorted() { return [...H.players.values()].sort((a, b) => a.joinedAt - b.joinedAt); }
+function vip() { return playersSorted().find((p) => p.connected) || null; }
+function connectedPids() { return playersSorted().filter((p) => p.connected).map((p) => p.pid); }
+
+function sides() {
+  const ps = playersSorted();
+  if (H.mode === 'solo') return ps.map((p) => ({ id: p.pid, name: p.name, color: p.color, members: [p.pid] }));
+  return TEAMS.slice(0, H.teamCount)
+    .map((t, i) => ({ id: t.id, name: t.name, color: t.color, members: ps.filter((p) => p.team === i).map((p) => p.pid) }))
+    .filter((s) => s.members.length);
+}
+function sideOf(pid) { return sides().find((s) => s.members.includes(pid)) || null; }
+
+/* ---------- scores ---------- */
+function curScores() { return H.game ? H.game.scores : H.totals; }
+function addScore(sideId, pts) {
+  if (!H.game || !sideId) return;
+  H.game.scores[sideId] = (H.game.scores[sideId] || 0) + pts;
+  renderScorebar();
+}
+function awardSide(sideId, pts) { addScore(sideId, Math.round(pts)); }
+/* When everyone answers at once: in team mode the team gets the AVERAGE of its members (fair for uneven teams). */
+function awardEach(pid, pts) { const s = sideOf(pid); if (!s) return; addScore(s.id, H.mode === 'solo' ? pts : pts / s.members.length); }
+function rankSides(scores) {
+  const ss = sides().map((s) => ({ ...s, pts: Math.round(scores[s.id] || 0) })).sort((a, b) => b.pts - a.pts);
+  let rank = 0, prev = null;
+  ss.forEach((s, i) => { if (s.pts !== prev) { rank = i + 1; prev = s.pts; } s.rank = rank; });
+  return ss;
+}
+
+function renderScorebar() {
+  const el = $('#scorebar'); if (!el) return;
+  const sc = curScores();
+  el.innerHTML = sides().map((s) => {
+    const off = H.mode === 'solo' && !H.players.get(s.id)?.connected;
+    return `<span class="chip ${off ? 'off' : ''}"><span class="dot" style="background:${s.color}"></span>${esc(s.name)} <b>${Math.round(sc[s.id] || 0)}</b></span>`;
+  }).join('');
+}
+
+/* ---------- phones ---------- */
+function defaultView() {
+  return H.view === 'lobby'
+    ? { screen: 'wait', title: "You're in! 🎄", msg: 'Waiting for a game to start…' }
+    : { screen: 'wait', title: '👀 Watch the TV', msg: '' };
+}
+function sendView(p) {
+  if (!p.conn || !p.connected) return;
+  const s = sideOf(p.pid);
+  const h = { name: p.name, color: p.color, side: H.mode === 'teams' && s ? s.name : '', sideColor: s ? s.color : p.color, score: s ? Math.round(curScores()[s.id] || 0) : 0 };
+  const v = (H.viewFn && H.viewFn(p)) || defaultView();
+  const isVip = vip() === p;
+  const ctl = isVip ? H.controls.map((c) => ({ id: c.id, label: c.label })) : [];
+  const ctlLabel = isVip && ctl.length ? (H.view === 'lobby' ? "👑 You're the captain: pick a game" : '👑 Captain controls') : '';
+  try { p.conn.send({ t: 'view', h, v, ctl, ctlLabel }); } catch (e) { /* ignore */ }
+}
+function refreshPhones() { for (const p of H.players.values()) sendView(p); }
+function setView(fn) { H.viewFn = fn; refreshPhones(); }
+
+/* ---------- controls (TV buttons + captain's phone + keyboard) ---------- */
+function setControls(list) {
+  H.controls = list || [];
+  const el = $('#tvBottom');
+  if (el) {
+    el.innerHTML = H.controls.map((c, i) => `<button class="btn ${i === 0 ? '' : 'ghost'}" data-c="${esc(c.id)}">${esc(c.label)}</button>`).join('')
+      + (H.controls.length ? `<span class="hint">Space = ${esc(H.controls[0].label)} · captain can also press it on their phone</span>` : '');
+    el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => triggerControl(b.dataset.c); });
+  }
+  refreshPhones();
+}
+function triggerControl(id) {
+  if (!H.controls.find((c) => c.id === id)) return;
+  if (H.onControl) H.onControl(id);
+}
+function onTvKey(e) {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if ((e.key === ' ' || e.key === 'Enter') && H.controls[0]) { e.preventDefault(); triggerControl(H.controls[0].id); }
+  else if (/^[1-9]$/.test(e.key) && H.controls[+e.key - 1]) triggerControl(H.controls[+e.key - 1].id);
+}
+
+/* ---------- cancellable waits ---------- */
+class Abort extends Error {}
+function pend(setup) {
+  const tok = H.token;
+  return new Promise((res, rej) => {
+    if (tok !== H.token) { rej(new Abort()); return; }
+    const e = { rej, cleanup: null, done: false };
+    const done = (v) => {
+      if (e.done) return; e.done = true; H.pending.delete(e);
+      try { if (e.cleanup) e.cleanup(); } catch (x) { /* ignore */ }
+      res(v);
+    };
+    H.pending.add(e);
+    const c = setup(done);
+    if (e.done) { if (c) c(); } else e.cleanup = c || null;
+  });
+}
+function abortAll() {
+  H.token++;
+  const list = [...H.pending]; H.pending.clear();
+  for (const e of list) { e.done = true; try { if (e.cleanup) e.cleanup(); } catch (x) { /* ignore */ } e.rej(new Abort()); }
+  H.inputHandler = null; H.onControl = null; H.viewFn = null;
+  setControls([]);
+}
+const sleep = (ms) => pend((done) => { const t = setTimeout(done, ms); return () => clearTimeout(t); });
+function waitControl(buttons) {
+  return pend((done) => {
+    setControls(buttons);
+    H.onControl = (id) => done(id);
+    return () => { H.onControl = null; setControls([]); };
+  });
+}
+
+function timerHTML() { return `<div class="timerwrap"><div class="timer" id="tvTimer"><div style="width:100%"></div></div><div class="tnum" id="tvTnum"></div></div>`; }
+function runTimer(seconds, onEnd, total = seconds) {
+  const t0 = performance.now(); let lastSec = null;
+  const iv = setInterval(() => {
+    const left = Math.max(0, seconds - (performance.now() - t0) / 1000);
+    const bar = $('#tvTimer > div'), num = $('#tvTnum');
+    if (bar) { bar.style.width = Math.min(100, (left / total) * 100) + '%'; bar.parentElement.classList.toggle('low', left <= 5); }
+    const s = Math.ceil(left);
+    if (num) num.textContent = s;
+    if (s !== lastSec) { if (s <= 5 && s > 0) SFX.tick(); lastSec = s; }
+    if (left <= 0) { clearInterval(iv); onEnd(); }
+  }, 100);
+  return () => clearInterval(iv);
+}
+
+/* Everyone answers at once. Resolves with Map(pid -> {value, ms}). */
+function collect({ seconds, eligible, view, onAnswer, lockedMsg }) {
+  return pend((done) => {
+    const answers = new Map(), t0 = performance.now(), elig = new Set(eligible);
+    const allIn = () => [...elig].filter((pid) => H.players.get(pid)?.connected).every((pid) => answers.has(pid));
+    const finish = () => done(answers);
+    H.viewFn = (p) => (!elig.has(p.pid) ? { screen: 'wait', title: '👀 Watch the TV', msg: 'Sit this one out' }
+      : answers.has(p.pid) ? { screen: 'wait', title: 'Locked in ✓', msg: lockedMsg || 'Watch the TV for the answer' } : view(p));
+    refreshPhones();
+    H.inputHandler = (p, d) => {
+      if (d.kind !== 'answer' || !elig.has(p.pid) || answers.has(p.pid)) return;
+      answers.set(p.pid, { value: d.value, ms: performance.now() - t0 });
+      SFX.lock(); sendView(p);
+      if (onAnswer) onAnswer(p, answers);
+      if (allIn()) finish();
+    };
+    const stop = runTimer(seconds, finish);
+    if (!elig.size) setTimeout(finish, 0);
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+
+/* First to buzz. Resolves with pid, or null on timeout / skip. */
+function waitBuzz({ seconds, total, eligible, skipLabel = 'Skip' }) {
+  return pend((done) => {
+    const elig = new Set(eligible);
+    H.viewFn = (p) => (elig.has(p.pid) ? { screen: 'buzz' } : { screen: 'wait', title: '🔒 Locked out', msg: 'Wait for the next one' });
+    refreshPhones();
+    H.inputHandler = (p, d) => { if (d.kind === 'buzz' && elig.has(p.pid)) { SFX.buzz(); done(p.pid); } };
+    setControls(skipLabel ? [{ id: 'skip', label: skipLabel }] : []);
+    H.onControl = () => done(null);
+    const stop = seconds != null ? runTimer(seconds, () => done(null), total || seconds) : () => {};
+    return () => { stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
+  });
+}
+
+/* One player types an answer. Resolves with the string, or null on timeout. */
+function askText(pid, o) {
+  return pend((done) => {
+    const who = H.players.get(pid);
+    H.viewFn = (p) => (p.pid === pid
+      ? { screen: 'text', title: o.prompt, maxLen: o.maxLen || 40, upper: !!o.upper, letters: o.letters || null, placeholder: o.placeholder || '' }
+      : { screen: 'wait', title: `✋ ${who ? who.name : 'Someone'} is answering…`, msg: '' });
+    refreshPhones();
+    H.inputHandler = (p, d) => { if (p.pid === pid && d.kind === 'answer') done(String(d.value ?? '')); };
+    const stop = runTimer(o.seconds || 15, () => done(null));
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+
+function lockedChips(elig, answers) {
+  const el = $('#locked'); if (!el) return;
+  el.innerHTML = elig.map((pid) => {
+    const p = H.players.get(pid); if (!p) return '';
+    const ok = answers && answers.has(pid);
+    return `<span class="chip ${ok ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${ok ? ' ✓' : ''}</span>`;
+  }).join('');
+}
+function banner(html) { const b = $('#banner'); if (b) { b.innerHTML = html; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }
+function pname(pid) { const p = H.players.get(pid); return p ? esc(p.name) : '?'; }
+
+/* =====================================================================
+   LOBBY
+   ===================================================================== */
+const GAME_LIST = [
+  { id: 'millionaire', name: 'Millionaire', ico: '💰', desc: '10 questions to £1M', c1: '#2E4C8C',
+    how: ['A question and four answers appear on the TV.', 'Everyone picks A, B, C or D on their phone, at the same time.', 'Questions get harder and are worth more as you climb. Faster answers score bonus points.'] },
+  { id: 'chase', name: 'The Chase', ico: '😈', desc: 'Outrun the Chaser', c1: '#1E2761',
+    how: ['Everyone starts 3 steps ahead of the Chaser.', 'Answer right to move one step towards HOME. When the Chaser gets one right, it moves one step closer.', 'Reach HOME first for the most points. If the Chaser lands on you, you are CAUGHT.'] },
+  { id: 'catchphrase', name: 'Catchphrase', ico: '🖼️', desc: 'Say what you see', c1: '#1F6B66',
+    how: ['A picture clue made of emoji is hidden behind tiles, which disappear one by one.', 'Buzz on your phone as soon as you know it, then type the saying.', 'The fewer tiles revealed when you buzz, the more points. A wrong answer locks you out of that clue.'] },
+  { id: 'lingo', name: 'Lingo', ico: '🔤', desc: 'Find the 5-letter word', c1: '#3A4250',
+    how: ['Find the hidden 5-letter word. The first letter is given.', 'Buzz, then type a guess. 🟥 = right letter, right spot. 🟡 = in the word, wrong spot.', 'Fewer guesses means more points. Whoever guessed wrong sits out the next guess.'] },
+  { id: 'countdown', name: 'Countdown', ico: '⏱️', desc: 'Letters & numbers', c1: '#0F1A33',
+    how: ['Letters round: the captain picks 9 letters, then everyone types their longest word.', 'Numbers round: use the numbers to hit the target, with the keypad on your phone.', 'The last round is the Conundrum: buzz in to unscramble a 9-letter word.'] },
+];
+
+function renderLobby() {
+  H.view = 'lobby'; H.viewFn = null;
+  const ps = playersSorted();
+  const captain = vip();
+  const chip = (p, movable) => `<div class="pchip ${movable ? 'clickable' : ''}" data-pid="${esc(p.pid)}" style="${p.connected ? '' : 'opacity:.45'}">
+      <span class="av" style="background:${p.color}">${esc(initials(p.name))}</span>${esc(p.name)}${captain === p ? ' <span class="crown" title="Captain">👑</span>' : ''}
+      ${p.connected ? '' : `<span data-kick="${esc(p.pid)}" title="Remove player" style="margin-left:.3em;cursor:pointer">✕</span>`}</div>`;
+  let playersHTML;
+  if (H.mode === 'solo') {
+    playersHTML = ps.length ? `<div class="players">${ps.map((p) => chip(p, false)).join('')}</div>` : '<div class="empty">Scan the QR code to join…</div>';
+  } else {
+    playersHTML = `<div class="teams">${TEAMS.slice(0, H.teamCount).map((t, i) => `<div class="team" style="border-color:${t.color};background:${t.color}22">
+        <div class="tname" style="color:${t.color}">${t.name}</div>
+        <div class="players">${ps.filter((p) => p.team === i).map((p) => chip(p, true)).join('') || '<span class="empty">empty</span>'}</div></div>`).join('')}</div>
+      <p class="subtitle" style="font-size:.75em;text-align:left;margin-top:.5em">Click a player to move them to the next team.</p>`;
+  }
+  const hasTotals = Object.values(H.totals).some((v) => v);
+  stage.innerHTML = `<div class="lobby">
+    <div class="joinbox">
+      <div style="font-size:1.2em">📱 Scan to join</div>
+      <div class="qr" id="qr"></div>
+      <div style="color:var(--muted)">or open the site and enter</div>
+      <div class="bigcode">${esc(H.code)}</div>
+      <div class="url">${esc(joinUrl())}</div>
+    </div>
+    <div class="lobbyright">
+      <div class="panel">
+        <h3><span>Players (${ps.length}/8)</span>
+          <span class="seg" id="modeSeg"><button data-m="solo" class="${H.mode === 'solo' ? 'on' : ''}">Individual</button><button data-m="teams" class="${H.mode === 'teams' ? 'on' : ''}">Teams</button></span></h3>
+        ${H.mode === 'teams' ? `<div style="margin-bottom:.7em;display:flex;gap:.8em;align-items:center;flex-wrap:wrap">
+          <span class="seg" id="teamSeg">${[2, 3, 4].map((n) => `<button data-n="${n}" class="${H.teamCount === n ? 'on' : ''}">${n} teams</button>`).join('')}</span>
+          <button class="btn ghost" id="shuffleBtn" style="font-size:.8em;padding:.4em 1em">🔀 Shuffle teams</button></div>` : ''}
+        ${playersHTML}
+      </div>
+      <div class="panel" style="flex:1">
+        <h3><span>Pick a game</span><span style="font-size:.85em">${ps.length ? (hasTotals ? '<button class="btn ghost" id="resetBtn" style="font-size:.8em;padding:.3em .9em">Reset scores</button>' : '') : 'Waiting for players'}</span></h3>
+        <div class="games">${GAME_LIST.map((g) => `<button class="gamecard" data-g="${g.id}" style="--c1:${g.c1}" ${ps.length ? '' : 'disabled'}><span class="ico">${g.ico}</span>${g.name}<small>${g.desc}</small></button>`).join('')}</div>
+      </div>
+    </div></div>`;
+
+  try {
+    if (window.QRCode) new QRCode($('#qr'), { text: joinUrl(), width: 256, height: 256, colorDark: '#0F1A33', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    else $('#qr').textContent = 'QR unavailable';
+  } catch (e) { $('#qr').textContent = 'QR unavailable'; }
+
+  stage.querySelectorAll('#modeSeg button').forEach((b) => { b.onclick = () => { H.mode = b.dataset.m; renderLobby(); }; });
+  stage.querySelectorAll('#teamSeg button').forEach((b) => {
+    b.onclick = () => {
+      H.teamCount = +b.dataset.n;
+      for (const p of playersSorted()) if (p.team >= H.teamCount) p.team = smallestTeam();
+      renderLobby();
+    };
+  });
+  const sh = $('#shuffleBtn'); if (sh) sh.onclick = () => { shuffle(playersSorted()).forEach((p, i) => { p.team = i % H.teamCount; }); renderLobby(); };
+  const rs = $('#resetBtn'); if (rs) rs.onclick = () => { if (confirm('Reset all overall scores to zero?')) { H.totals = {}; renderLobby(); } };
+  stage.querySelectorAll('[data-kick]').forEach((k) => { k.onclick = (e) => { e.stopPropagation(); H.players.delete(k.dataset.kick); renderLobby(); }; });
+  if (H.mode === 'teams') {
+    stage.querySelectorAll('.pchip.clickable').forEach((c) => {
+      c.onclick = () => { const p = H.players.get(c.dataset.pid); if (p) { p.team = (p.team + 1) % H.teamCount; renderLobby(); } };
+    });
+  }
+  stage.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => runGame(b.dataset.g); });
+
+  setControls(ps.length ? GAME_LIST.map((g) => ({ id: g.id, label: g.ico + ' ' + g.name })) : []);
+  H.onControl = (id) => runGame(id);
+  renderScorebar();
+  refreshPhones();
+}
+
+/* =====================================================================
+   GAME RUNNER
+   ===================================================================== */
+async function runGame(id) {
+  const g = GAMES[id]; const meta = GAME_LIST.find((x) => x.id === id);
+  if (!g || !meta || !H.players.size || H.view !== 'lobby') return;
+  abortAll();
+  const tok = H.token;
+  H.view = 'game';
+  H.game = { id, scores: {} };
+  for (const s of sides()) H.game.scores[s.id] = 0;
+  renderScorebar();
+  try {
+    await intro(meta);
+    await g();
+    await showResults(meta);
+  } catch (e) {
+    if (!(e instanceof Abort)) { console.error(e); alert('Something went wrong: ' + e.message); }
+  }
+  if (tok === H.token) { H.game = null; abortAll(); renderLobby(); }
+}
+
+async function intro(meta) {
+  stage.innerHTML = `<div class="center">
+    <div style="font-size:6em" class="pop">${meta.ico}</div>
+    <div class="title">${meta.name}</div>
+    <div class="panel" style="text-align:left;max-width:40em;font-size:1.15em;line-height:1.5">${meta.how.map((h, i) => `<div>${i + 1}. ${esc(h)}</div>`).join('')}</div>
+    ${H.mode === 'teams' ? '<div class="subtitle">Playing in teams. Points go to your team.</div>' : ''}
+  </div>`;
+  setView(() => ({ screen: 'wait', title: `${meta.ico} ${meta.name}`, msg: 'Get ready! Read the rules on the TV.' }));
+  await waitControl([{ id: 'start', label: '▶ Start game' }]);
+}
+
+function podiumHTML(scores) {
+  return `<div class="podium">${rankSides(scores).map((s, i) => `<div class="prow ${s.rank === 1 ? 'first' : ''} pop" style="animation-delay:${i * 0.08}s">
+    <div class="pos">${s.rank === 1 ? '🏆' : s.rank}</div>
+    <div><span style="display:inline-block;width:.9em;height:.9em;background:${s.color};margin-right:.4em"></span>${esc(s.name)}
+      ${H.mode === 'teams' ? `<span class="sub">${s.members.map((pid) => pname(pid)).join(', ')}</span>` : ''}</div>
+    <div class="pts">${s.pts}</div></div>`).join('')}</div>`;
+}
+
+async function showResults(meta) {
+  const sc = H.game.scores;
+  for (const [k, v] of Object.entries(sc)) H.totals[k] = (H.totals[k] || 0) + v;
+  const ranked = rankSides(sc);
+  stage.innerHTML = `<div class="center"><div class="title">${meta.ico} ${meta.name}: Results</div>${podiumHTML(sc)}
+    <div class="subtitle">Overall scores across all games are shown at the top in the lobby.</div></div>`;
+  SFX.good();
+  setView((p) => {
+    const s = sideOf(p.pid); const r = ranked.find((x) => s && x.id === s.id);
+    return { screen: 'wait', title: r ? (r.rank === 1 ? '🏆 You won!' : `You came ${ordinal(r.rank)}`) : 'Game over', msg: r ? `${r.pts} points this game` : '' };
+  });
+  await waitControl([{ id: 'lobby', label: 'Back to lobby ▶' }]);
+}
+
+/* =====================================================================
+   GAMES
+   ===================================================================== */
+const GAMES = {};
+
+/* ---------------- MILLIONAIRE ---------------- */
+const MIL_LADDER = ['£500', '£1,000', '£2,000', '£5,000', '£10,000', '£25,000', '£50,000', '£100,000', '£500,000', '£1 MILLION'];
+GAMES.millionaire = async function () {
+  const Q = window.QUESTIONS.millionaire;
+  const qs = [...pick(Q.filter((q) => q.lvl === 1), 3), ...pick(Q.filter((q) => q.lvl === 2), 4), ...pick(Q.filter((q) => q.lvl === 3), 3)];
+  for (let i = 0; i < qs.length; i++) {
+    const q = qs[i], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
+    const elig = connectedPids();
+    stage.innerHTML = `<div class="mil"><div class="main">
+        <div class="qbox pop">${esc(q.q)}</div>
+        <div class="opts">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABCD'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
+        ${timerHTML()}<div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>
+      <div class="ladder">${MIL_LADDER.map((l, k) => `<div class="${k < i ? 'done' : ''} ${k === i ? 'cur' : ''} ${k === 4 || k === 9 ? 'safe' : ''}"><span>${k + 1}</span><span>${l}</span></div>`).join('')}</div></div>`;
+    lockedChips(elig, null);
+    setView(() => ({ screen: 'wait', title: `Question ${i + 1}`, msg: 'Read the question on the TV…' }));
+    await sleep(2500);
+    const answers = await collect({
+      seconds: 20, eligible: elig,
+      view: () => ({ screen: 'choice', title: `Q${i + 1} · ${MIL_LADDER[i]}`, options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t })) }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    banner('<span class="y">Final answers locked in…</span>');
+    await sleep(1500);
+    const res = {}; const winners = [];
+    for (const [pid, a] of answers) {
+      const ok = a.value === correct;
+      const pts = ok ? 10 * (i + 1) + Math.round(20 * Math.max(0, 1 - a.ms / 20000)) : 0;
+      if (ok) { awardEach(pid, pts); winners.push(pid); }
+      res[pid] = { ok, pts };
+      const who = $(`#opt${a.value} .who`);
+      const p = H.players.get(pid);
+      if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
+    }
+    opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    if (winners.length) SFX.good(); else SFX.bad();
+    banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
+    const ans = `${'ABCD'[correct]}: ${opts[correct]}`;
+    setView((p) => {
+      const r = res[p.pid];
+      if (!r) return { screen: 'wait', title: '⏱️ Too slow!', msg: `The answer was ${ans}` };
+      return r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: '' } : { screen: 'wait', title: '❌ Wrong', msg: `The answer was ${ans}` };
+    });
+    await waitControl([{ id: 'next', label: i < qs.length - 1 ? 'Next question ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- THE CHASE ---------------- */
+GAMES.chase = async function () {
+  const HOME = 8, START = 3, MAXQ = Math.min(15, window.QUESTIONS.chase.length);
+  const ss = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  const st = new Map(ss.map((s) => [s.id, { pos: START, state: 'play', right: 0, pts: 0 }]));
+  let chaser = 0;
+  const qs = pick(window.QUESTIONS.chase, MAXQ);
+
+  const tracks = () => `<div class="tracks">${ss.map((s) => {
+    const t = st.get(s.id);
+    const cells = Array.from({ length: HOME + 1 }, (_, i) => {
+      if (i === HOME) return `<div class="cell home">${t.state === 'home' ? `<span style="font-size:1.6em">🏠</span>` : 'HOME'}</div>`;
+      if (i === chaser) return `<div class="cell chaser">😈</div>`;
+      if (i === t.pos && t.state === 'play') return `<div class="cell"><span style="width:1.4em;height:1.4em;background:${s.color};display:grid;place-items:center;font-weight:700;color:#0F1A33;font-size:.8em">${esc(initials(s.name.replace(/^Team /, '')))}</span></div>`;
+      return '<div class="cell"></div>';
+    }).join('');
+    const tag = t.state === 'home' ? ` 🏠 +${t.pts}` : t.state === 'caught' ? ' · CAUGHT' : '';
+    return `<div class="track ${t.state === 'caught' ? 'caught' : ''} ${t.state === 'home' ? 'homeok' : ''}"><div class="lab"><span style="width:.8em;height:.8em;background:${s.color};flex:none"></span>${esc(s.name)}${tag}</div>${cells}</div>`;
+  }).join('')}</div>`;
+
+  for (let n = 0; n < qs.length; n++) {
+    const active = ss.filter((s) => st.get(s.id).state === 'play');
+    if (!active.length) break;
+    const q = qs[n], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
+    const elig = active.flatMap((s) => s.members).filter((pid) => H.players.get(pid)?.connected);
+    stage.innerHTML = `<div class="chase"><div id="tracks">${tracks()}</div>
+      <div class="qbox pop" style="font-size:1.4em">${esc(q.q)}</div>
+      <div class="opts three">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABC'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
+      ${timerHTML()}<div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    lockedChips(elig, null);
+    setView(() => ({ screen: 'wait', title: `Question ${n + 1}`, msg: 'Read the question on the TV…' }));
+    await sleep(2000);
+    const answers = await collect({
+      seconds: 15, eligible: elig,
+      view: () => ({ screen: 'choice', title: `Question ${n + 1}`, options: opts.map((t, k) => ({ L: 'ABC'[k], text: t })) }),
+      onAnswer: (p, a) => lockedChips(elig, a),
+    });
+    // The Chaser answers (gets a bit sharper as the game goes on)
+    const chaserRight = Math.random() < 0.68 + Math.min(0.15, n * 0.012);
+    const wrongIdx = [0, 1, 2].filter((k) => k !== correct);
+    const chaserPick = chaserRight ? correct : wrongIdx[rand(2)];
+    for (const [pid, a] of answers) {
+      const p = H.players.get(pid), who = $(`#opt${a.value} .who`);
+      if (who && p) who.insertAdjacentHTML('beforeend', `<span style="background:${p.color}"></span>`);
+    }
+    banner(`😈 The Chaser says… <span class="y">${'ABC'[chaserPick]}</span>`);
+    await sleep(1600);
+    opts.forEach((_, k) => $(`#opt${k}`).classList.add(k === correct ? 'correct' : 'wrong'));
+    const moved = [];
+    for (const s of active) {
+      const members = s.members.filter((pid) => elig.includes(pid));
+      const nRight = members.filter((pid) => answers.get(pid)?.value === correct).length;
+      if (members.length && nRight / members.length >= 0.5) { const t = st.get(s.id); t.pos++; t.right++; moved.push(s.id); }
+    }
+    if (chaserRight) chaser++;
+    const caughtNow = [], homeNow = [];
+    for (const s of active) {
+      const t = st.get(s.id);
+      if (t.pos >= HOME) { t.state = 'home'; t.pts = 400 + 60 * (MAXQ - 1 - n); awardSide(s.id, t.pts); homeNow.push(s); }
+      else if (chaser >= t.pos) { t.state = 'caught'; t.pts = 40 * t.right; awardSide(s.id, t.pts); caughtNow.push(s); }
+    }
+    $('#tracks').innerHTML = tracks();
+    const bits = [chaserRight ? '<span class="r">😈 The Chaser got it right!</span>' : '<span class="g">😈 The Chaser got it wrong!</span>'];
+    if (homeNow.length) bits.push(`<span class="y">🏠 ${homeNow.map((s) => esc(s.name)).join(', ')} made it home!</span>`);
+    if (caughtNow.length) bits.push(`<span class="r">🚨 CAUGHT: ${caughtNow.map((s) => esc(s.name)).join(', ')}</span>`);
+    banner(bits.join(' &nbsp; '));
+    if (caughtNow.length) SFX.bad(); else if (moved.length || homeNow.length) SFX.good(); else SFX.bad();
+    setView((p) => {
+      const s = sideOf(p.pid); const t = s && st.get(s.id);
+      if (!t) return { screen: 'wait', title: '👀 Watch the TV', msg: '' };
+      if (t.state === 'home') return { screen: 'wait', title: '🏠 HOME!', msg: `+${t.pts} points` };
+      if (t.state === 'caught') return { screen: 'wait', title: '🚨 CAUGHT!', msg: 'The Chaser got you.' };
+      return { screen: 'wait', title: moved.includes(s.id) ? '✅ One step closer!' : '❌ No move', msg: `${HOME - t.pos} step(s) from home · Chaser is ${t.pos - chaser} behind` };
+    });
+    const stillPlaying = ss.some((s) => st.get(s.id).state === 'play');
+    await waitControl([{ id: 'next', label: stillPlaying && n < qs.length - 1 ? 'Next question ▶' : 'Finish ▶' }]);
+  }
+  const survivors = ss.filter((s) => st.get(s.id).state === 'play');
+  if (survivors.length) {
+    survivors.forEach((s) => { const t = st.get(s.id); t.state = 'home'; t.pts = 300; awardSide(s.id, 300); });
+    $('#tracks') && ($('#tracks').innerHTML = tracks());
+    banner(`<span class="y">⏰ Out of questions! Survivors get 300: ${survivors.map((s) => esc(s.name)).join(', ')}</span>`);
+    await waitControl([{ id: 'next', label: 'See results ▶' }]);
+  }
+};
+
+/* ---------------- CATCHPHRASE (emoji) ---------------- */
+function normAns(s) {
+  return String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]/g, '')
+    .replace(/\b(the|a|an)\b/g, ' ').replace(/\s+/g, '');
+}
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+function fuzzyMatch(guess, answers) {
+  const g = normAns(guess); if (!g) return false;
+  return answers.some((a) => { const t = normAns(a); const tol = t.length <= 5 ? 1 : t.length <= 10 ? 2 : 3; return lev(g, t) <= tol; });
+}
+
+GAMES.catchphrase = async function () {
+  const clues = pick(window.QUESTIONS.catchphrase, Math.min(8, window.QUESTIONS.catchphrase.length));
+  const TILE_MS = 2500, TOTAL = 35;
+  for (let n = 0; n < clues.length; n++) {
+    const c = clues[n], order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    let revealed = 0, remaining = TOTAL, winner = null;
+    const locked = new Set();
+    stage.innerHTML = `<div class="cp">
+      <div class="subtitle" style="margin:0">Clue ${n + 1} of ${clues.length}</div>
+      <div class="cpboard"><div class="emoji">${esc(c.clue)}</div>
+        <div class="cpgrid">${Array.from({ length: 9 }, (_, i) => `<div id="t${i}">${i + 1}</div>`).join('')}</div></div>
+      <div style="width:min(70vw,60vh*1.6)">${timerHTML()}</div>
+      <div class="banner" id="banner">Buzz as soon as you know it!</div></div>`;
+    setView(() => ({ screen: 'wait', title: `Clue ${n + 1}`, msg: 'Get your finger ready…' }));
+    await sleep(1500);
+    const revealOne = () => { if (revealed < 9) { const el = $('#t' + order[revealed]); if (el) el.classList.add('gone'); revealed++; SFX.reveal(); } };
+    while (remaining > 0.5) {
+      const elig = connectedPids().filter((pid) => !locked.has(sideOf(pid)?.id));
+      if (!elig.length) break;
+      const t0 = performance.now();
+      const iv = setInterval(revealOne, TILE_MS);
+      let pid;
+      try { pid = await waitBuzz({ seconds: remaining, total: TOTAL, eligible: elig, skipLabel: 'Skip clue' }); }
+      finally { clearInterval(iv); }
+      remaining -= (performance.now() - t0) / 1000;
+      if (!pid) break;
+      const hidden = 9 - revealed;
+      banner(`✋ <span class="y">${pname(pid)}</span> buzzed! Typing…`);
+      const ans = await askText(pid, { prompt: 'What do you see?', seconds: 20, maxLen: 40, placeholder: 'Type the saying' });
+      if (ans !== null && fuzzyMatch(ans, [c.answer, ...(c.alt || [])])) { winner = { pid, pts: 50 + 15 * hidden }; break; }
+      banner(`❌ ${pname(pid)}: “${esc(ans || 'no answer')}”`);
+      SFX.bad();
+      const s = sideOf(pid); if (s) locked.add(s.id);
+      await sleep(1600);
+      if (!$('#tvTimer')) break;
+    }
+    for (let i = 0; i < 9; i++) { const el = $('#t' + i); if (el) el.classList.add('gone'); }
+    if (winner) {
+      const s = sideOf(winner.pid); if (s) awardSide(s.id, winner.pts);
+      SFX.good();
+      banner(`🎉 <span class="g">${pname(winner.pid)}</span> got it: <span class="y">${esc(c.answer)}</span> (+${winner.pts})`);
+    } else {
+      SFX.bad();
+      banner(`It was: <span class="y">${esc(c.answer)}</span>`);
+    }
+    setView((p) => (winner && winner.pid === p.pid ? { screen: 'wait', title: `🎉 Correct! +${winner.pts}`, msg: c.answer }
+      : { screen: 'wait', title: winner ? `${H.players.get(winner.pid)?.name || 'Someone'} got it` : 'Nobody got it', msg: `It was: ${c.answer}` }));
+    await waitControl([{ id: 'next', label: n < clues.length - 1 ? 'Next clue ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- LINGO ---------------- */
+function lingoMarks(guess, word) {
+  const res = Array(5).fill('x'), pool = {};
+  for (let i = 0; i < 5; i++) { if (guess[i] === word[i]) res[i] = 'g'; else pool[word[i]] = (pool[word[i]] || 0) + 1; }
+  for (let i = 0; i < 5; i++) { if (res[i] !== 'g' && pool[guess[i]]) { res[i] = 'y'; pool[guess[i]]--; } }
+  return res;
+}
+GAMES.lingo = async function () {
+  const list = window.QUESTIONS.lingo.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{5}$/.test(w));
+  const listSet = new Set(list);
+  const words = pick(list, Math.min(6, list.length));
+  for (let n = 0; n < words.length; n++) {
+    const word = words[n], rows = [], known = [word[0], null, null, null, null];
+    let solved = null, lockSide = null, done = false;
+    const draw = (final) => {
+      const grid = [];
+      for (let r = 0; r < 5; r++) {
+        let cells, who = '';
+        if (r < rows.length) { cells = rows[r].guess.split('').map((ch, i) => `<div class="lcell ${rows[r].marks[i]}">${esc(ch.trim())}</div>`); who = rows[r].who; }
+        else if (r === rows.length && !final) cells = known.map((ch) => `<div class="lcell hint">${ch || '·'}</div>`);
+        else cells = Array(5).fill('<div class="lcell"></div>');
+        grid.push(`<div class="lrow">${cells.join('')}<span class="who">${who}</span></div>`);
+      }
+      if (final) grid.push(`<div class="lrow" style="margin-top:.6em">${word.split('').map((ch) => `<div class="lcell g">${ch}</div>`).join('')}<span class="who">answer</span></div>`);
+      $('#lgrid').innerHTML = grid.join('');
+    };
+    stage.innerHTML = `<div class="lingo"><div class="subtitle" style="margin:0">Word ${n + 1} of ${words.length}</div>
+      <div class="lgrid" id="lgrid"></div><div style="width:min(60vw,40em)">${timerHTML()}</div><div class="banner" id="banner">Buzz in to guess!</div></div>`;
+    draw(false);
+    setView(() => ({ screen: 'wait', title: `Word ${n + 1}`, msg: 'Look at the TV…' }));
+    await sleep(1500);
+    const multiSide = sides().length > 1;
+    while (rows.length < 5 && !solved && !done) {
+      const elig = connectedPids().filter((pid) => !multiSide || sideOf(pid)?.id !== lockSide);
+      const pid = await waitBuzz({ seconds: 30, eligible: elig, skipLabel: 'Reveal a letter' });
+      if (!pid) {
+        const idx = known.findIndex((x) => x === null);
+        if (idx < 0) { done = true; break; }
+        known[idx] = word[idx];
+        if (known.every(Boolean)) { done = true; break; }
+        banner('💡 Extra letter revealed'); lockSide = null; draw(false); continue;
+      }
+      banner(`✋ <span class="y">${pname(pid)}</span> is guessing…`);
+      const g = await askText(pid, { prompt: 'Your 5-letter word', seconds: 20, maxLen: 5, upper: true, placeholder: known.map((c) => c || '_').join(' ') });
+      const guess = String(g || '').toUpperCase().replace(/[^A-Z]/g, '');
+      const p = H.players.get(pid);
+      let bad = null;
+      if (guess.length !== 5) bad = guess ? 'not 5 letters' : 'no answer';
+      else if (H.words && !H.words.has(guess.toLowerCase()) && !listSet.has(guess)) bad = 'not a word';
+      if (bad) rows.push({ guess: guess.padEnd(5, ' ').slice(0, 5), marks: Array(5).fill('bad'), who: `${esc(p?.name)} · ${bad}` });
+      else {
+        const marks = lingoMarks(guess, word);
+        rows.push({ guess, marks, who: esc(p?.name) });
+        marks.forEach((m, i) => { if (m === 'g') known[i] = word[i]; });
+        if (guess === word) solved = { pid, pts: 150 - 25 * (rows.length - 1) };
+      }
+      lockSide = sideOf(pid)?.id;
+      draw(false);
+      if (solved) break;
+      SFX.bad(); banner(`❌ ${esc(p?.name)}${bad ? ': ' + bad : ''}`);
+      await sleep(1300);
+    }
+    draw(true);
+    if (solved) { const s = sideOf(solved.pid); if (s) awardSide(s.id, solved.pts); SFX.good(); banner(`🎉 <span class="g">${pname(solved.pid)}</span> found <span class="y">${word}</span> (+${solved.pts})`); }
+    else { SFX.bad(); banner(`The word was <span class="y">${word}</span>`); }
+    setView((p) => (solved && solved.pid === p.pid ? { screen: 'wait', title: `🎉 Correct! +${solved.pts}`, msg: word } : { screen: 'wait', title: `The word was ${word}`, msg: '' }));
+    await waitControl([{ id: 'next', label: n < words.length - 1 ? 'Next word ▶' : 'See results ▶' }]);
+  }
+};
+
+/* ---------------- COUNTDOWN ---------------- */
+const VOWELS = 'A'.repeat(15) + 'E'.repeat(21) + 'I'.repeat(13) + 'O'.repeat(13) + 'U'.repeat(5);
+const CONSONANTS = 'BB' + 'CCC' + 'DDDDDD' + 'FF' + 'GGG' + 'HH' + 'J' + 'K' + 'LLLLL' + 'MMMM' + 'NNNNNNNN' + 'PPPP' + 'Q' + 'RRRRRRRRR' + 'SSSSSSSSS' + 'TTTTTTTTT' + 'V' + 'W' + 'X' + 'Y' + 'Z';
+const isVowel = (c) => 'AEIOU'.includes(c);
+
+function canMake(word, letters) {
+  const pool = letters.slice();
+  for (const ch of word) { const k = pool.indexOf(ch); if (k < 0) return false; pool.splice(k, 1); }
+  return true;
+}
+
+/* Safe arithmetic parser for the numbers round (no eval). */
+function evalExpr(str, nums) {
+  const s = String(str || '').replace(/[x×X]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/\s+/g, '');
+  if (!s) return { ok: false, err: 'No answer' };
+  if (!/^[0-9+\-*/()]+$/.test(s)) return { ok: false, err: 'Invalid characters' };
+  let i = 0; const used = [];
+  const fail = (m) => { throw new Error(m); };
+  function primary() {
+    if (s[i] === '(') { i++; const v = expr(); if (s[i] !== ')') fail('Missing )'); i++; return v; }
+    const j = i; while (i < s.length && /[0-9]/.test(s[i])) i++;
+    if (j === i) fail('Expected a number');
+    const n = parseInt(s.slice(j, i), 10); used.push(n); return n;
+  }
+  function term() {
+    let v = primary();
+    while (s[i] === '*' || s[i] === '/') {
+      const op = s[i++], r = primary();
+      if (op === '*') v *= r; else { if (r === 0 || v % r !== 0) fail('Division must be exact'); v /= r; }
+    }
+    return v;
+  }
+  function expr() {
+    let v = term();
+    while (s[i] === '+' || s[i] === '-') { const op = s[i++], r = term(); v = op === '+' ? v + r : v - r; if (v < 0) fail('No negative numbers'); }
+    return v;
+  }
+  try {
+    const v = expr();
+    if (i !== s.length) fail('Unexpected ' + s[i]);
+    const pool = nums.slice();
+    for (const n of used) { const k = pool.indexOf(n); if (k < 0) fail(`${n} isn't available (or used twice)`); pool.splice(k, 1); }
+    return { ok: true, value: v, expr: s };
+  } catch (e) { return { ok: false, err: e.message }; }
+}
+const prettyExpr = (s) => String(s).replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/-/g, ' − ').replace(/\+/g, ' + ');
+
+function stripOuter(e) {
+  if (e[0] !== '(' || e[e.length - 1] !== ')') return e;
+  let d = 0;
+  for (let i = 0; i < e.length; i++) { if (e[i] === '(') d++; else if (e[i] === ')') { d--; if (d === 0 && i < e.length - 1) return e; } }
+  return e.slice(1, -1);
+}
+function solveNumbers(nums, target, limit = 1500000) {
+  let best = { diff: Infinity, expr: '', value: null }, nodes = 0;
+  function rec(items) {
+    for (const it of items) { const d = Math.abs(it.v - target); if (d < best.diff) { best = { diff: d, expr: it.e, value: it.v }; if (d === 0) return true; } }
+    if (++nodes > limit || items.length < 2) return nodes > limit;
+    for (let a = 0; a < items.length; a++) {
+      for (let b = a + 1; b < items.length; b++) {
+        const x = items[a], y = items[b];
+        const rest = items.filter((_, k) => k !== a && k !== b);
+        const hi = x.v >= y.v ? x : y, lo = x.v >= y.v ? y : x;
+        const c = [{ v: hi.v + lo.v, e: `(${hi.e} + ${lo.e})` }];
+        if (lo.v > 1) c.push({ v: hi.v * lo.v, e: `(${hi.e} × ${lo.e})` });
+        if (hi.v > lo.v) c.push({ v: hi.v - lo.v, e: `(${hi.e} − ${lo.e})` });
+        if (lo.v > 1 && hi.v % lo.v === 0) c.push({ v: hi.v / lo.v, e: `(${hi.e} ÷ ${lo.e})` });
+        for (const k of c) { rest.push(k); if (rec(rest)) return true; rest.pop(); }
+      }
+    }
+    return false;
+  }
+  rec(nums.map((v) => ({ v, e: String(v) })));
+  best.expr = stripOuter(best.expr);
+  return best;
+}
+
+function tilesHTML(arr, total, cls = '') {
+  return `<div class="tiles">${Array.from({ length: total }, (_, i) => (arr[i] != null
+    ? `<div class="tile ${cls} ${typeof arr[i] === 'number' && arr[i] >= 25 ? 'big' : ''}">${arr[i]}</div>`
+    : '<div class="tile empty"></div>')).join('')}</div>`;
+}
+
+async function cdLetters(roundNo) {
+  const letters = [], vBag = VOWELS.split(''), cBag = CONSONANTS.split('');
+  const drawFrom = (bag) => bag.splice(rand(bag.length), 1)[0];
+  const draw = () => { $('#cdt').innerHTML = tilesHTML(letters, 9); };
+  stage.innerHTML = `<div class="cd"><div class="title">Letters round</div><div id="cdt"></div>
+    <div class="subtitle" id="cdsub">Captain: choose vowels and consonants (at least 3 vowels and 4 consonants)</div>
+    <div style="width:min(70vw,46em)" id="cdtimer"></div><div class="locked" id="locked"></div><div class="results" id="cdres"></div></div>`;
+  draw();
+  setView(() => ({ screen: 'wait', title: 'Letters round', msg: 'The captain is picking letters…' }));
+  while (letters.length < 9) {
+    const v = letters.filter(isVowel).length, c = letters.length - v;
+    const btns = [];
+    if (v < 5) btns.push({ id: 'v', label: 'Vowel' });
+    if (c < 6) btns.push({ id: 'c', label: 'Consonant' });
+    btns.push({ id: 'r', label: 'Random rest' });
+    const ch = await waitControl(btns);
+    if (ch === 'r') {
+      while (letters.length < 9) {
+        const vv = letters.filter(isVowel).length, cc = letters.length - vv, left = 9 - letters.length;
+        let useV;
+        if (vv < 3 && left <= 3 - vv) useV = true;
+        else if (cc < 4 && left <= 4 - cc) useV = false;
+        else useV = vv < 5 && (cc >= 6 || Math.random() < 0.4);
+        letters.push(drawFrom(useV ? vBag : cBag));
+      }
+    } else letters.push(drawFrom(ch === 'v' ? vBag : cBag));
+    SFX.reveal(); draw();
+  }
+  $('#cdsub').textContent = 'Find the longest word! 30 seconds.';
+  $('#cdtimer').innerHTML = timerHTML();
+  const elig = connectedPids();
+  lockedChips(elig, null);
+  const answers = await collect({
+    seconds: 30, eligible: elig, lockedMsg: 'Word submitted',
+    view: () => ({ screen: 'text', title: 'Your longest word', letters, maxLen: 9, upper: true, placeholder: 'Type a word' }),
+    onAnswer: (p, a) => lockedChips(elig, a),
+  });
+  $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = ''; $('#cdsub').textContent = ''; $('.cd').classList.add('done');
+  const rows = [];
+  for (const pid of elig) {
+    const raw = answers.get(pid)?.value;
+    const w = String(raw || '').toUpperCase().replace(/[^A-Z]/g, '');
+    let ok = true, why = '';
+    if (!w) { ok = false; why = 'no answer'; }
+    else if (!canMake(w, letters)) { ok = false; why = "letters don't match"; }
+    else if (H.words && !H.words.has(w.toLowerCase())) { ok = false; why = 'not in the dictionary'; }
+    rows.push({ pid, w, ok, why, len: ok ? w.length : 0 });
+  }
+  const bestBySide = {};
+  for (const r of rows) { const s = sideOf(r.pid); if (s && r.len > (bestBySide[s.id] || 0)) bestBySide[s.id] = r.len; }
+  for (const [sid, len] of Object.entries(bestBySide)) awardSide(sid, len === 9 ? 180 : len * 10);
+  let bestPossible = '';
+  if (H.words) {
+    const lw = letters.map((l) => l.toLowerCase());
+    for (const w of H.words) { if (w.length > bestPossible.length && canMake(w.split(''), lw)) bestPossible = w; }
+  }
+  rows.sort((a, b) => b.len - a.len);
+  $('#cdres').innerHTML = rows.map((r) => `<div class="res ${r.ok ? '' : 'bad'} pop"><div>${pname(r.pid)}</div><div><span class="w">${esc(r.w || '-')}</span>${r.ok ? '' : `<span class="why">${esc(r.why)}</span>`}</div><div class="s">${r.ok ? r.len + ' letters' : '0'}</div></div>`).join('')
+    + (bestPossible ? `<div class="subtitle">Best possible: <b style="color:var(--gold)">${bestPossible.toUpperCase()}</b> (${bestPossible.length})</div>` : '')
+    + (H.words ? '' : '<div class="subtitle">Dictionary not loaded: any word made from the letters counts.</div>');
+  SFX.good();
+  setView((p) => { const r = rows.find((x) => x.pid === p.pid); return r && r.ok ? { screen: 'wait', title: `✅ ${r.w}`, msg: `${r.len} letters` } : { screen: 'wait', title: '❌ No score', msg: r ? r.why : '' }; });
+  await waitControl([{ id: 'next', label: 'Next round ▶' }]);
+}
+
+async function cdNumbers() {
+  stage.innerHTML = `<div class="cd"><div class="title">Numbers round</div><div id="cdt">${tilesHTML([], 6)}</div>
+    <div id="cdtarget"></div><div class="subtitle" id="cdsub">Captain: how many large numbers (25, 50, 75, 100)?</div>
+    <div style="width:min(70vw,46em)" id="cdtimer"></div><div class="locked" id="locked"></div><div class="results" id="cdres"></div></div>`;
+  setView(() => ({ screen: 'wait', title: 'Numbers round', msg: 'The captain is choosing numbers…' }));
+  const nLarge = +(await waitControl([0, 1, 2, 3, 4].map((n) => ({ id: String(n), label: `${n} large` }))));
+  const small = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).slice(0, 6 - nLarge);
+  const nums = [...pick([25, 50, 75, 100], nLarge), ...small];
+  const target = 101 + rand(899);
+  $('#cdt').innerHTML = tilesHTML(nums, 6);
+  $('#cdtarget').innerHTML = `<div class="target pop">${target}</div>`;
+  $('#cdsub').textContent = 'Get as close to the target as you can, using the keypad on your phone. 45 seconds.';
+  await sleep(300);
+  const sol = solveNumbers(nums, target);
+  $('#cdtimer').innerHTML = timerHTML();
+  const elig = connectedPids();
+  lockedChips(elig, null);
+  const answers = await collect({
+    seconds: 45, eligible: elig, lockedMsg: 'Answer submitted',
+    view: () => ({ screen: 'numbers', nums, target }),
+    onAnswer: (p, a) => lockedChips(elig, a),
+  });
+  $('#locked').innerHTML = ''; $('#cdtimer').innerHTML = ''; $('#cdsub').textContent = ''; $('.cd').classList.add('done');
+  const rows = elig.map((pid) => {
+    const r = evalExpr(answers.get(pid)?.value, nums);
+    return { pid, ...r, diff: r.ok ? Math.abs(r.value - target) : Infinity };
+  });
+  const bestBySide = {};
+  for (const r of rows) { const s = sideOf(r.pid); if (s && r.diff < (bestBySide[s.id] ?? Infinity)) bestBySide[s.id] = r.diff; }
+  const ptsFor = (d) => (d === 0 ? 100 : d <= 5 ? 70 : d <= 10 ? 50 : 0);
+  for (const [sid, d] of Object.entries(bestBySide)) { const pts = ptsFor(d); if (pts) awardSide(sid, pts); }
+  rows.sort((a, b) => a.diff - b.diff);
+  $('#cdres').innerHTML = rows.map((r) => `<div class="res ${r.ok ? '' : 'bad'} pop"><div>${pname(r.pid)}</div>
+      <div><span class="w">${r.ok ? esc(prettyExpr(r.expr)) + ' = ' + r.value : '-'}</span>${r.ok ? `<span class="why">${r.diff === 0 ? 'Spot on!' : r.diff + ' away'}</span>` : `<span class="why">${esc(r.err)}</span>`}</div>
+      <div class="s">${r.ok ? ptsFor(r.diff) + ' pts' : '0'}</div></div>`).join('')
+    + `<div class="subtitle">${sol.diff === 0 ? 'One way to do it' : `Closest possible (${sol.value})`}: <b style="color:var(--gold)">${esc(sol.expr)}</b></div>`;
+  SFX.good();
+  setView((p) => { const r = rows.find((x) => x.pid === p.pid); return r && r.ok ? { screen: 'wait', title: r.diff === 0 ? '🎯 Spot on!' : `${r.value}: ${r.diff} away`, msg: `${ptsFor(r.diff)} points` } : { screen: 'wait', title: '❌ No score', msg: r ? r.err : '' }; });
+  await waitControl([{ id: 'next', label: 'Next round ▶' }]);
+}
+
+async function cdConundrum() {
+  const word = pick(window.QUESTIONS.conundrums.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{9}$/.test(w)), 1)[0];
+  if (!word) return;
+  let scr; do { scr = shuffle(word.split('')).join(''); } while (scr === word);
+  stage.innerHTML = `<div class="cd"><div class="title">Countdown Conundrum</div><div id="cdt">${tilesHTML(scr.split(''), 9)}</div>
+    <div style="width:min(70vw,46em)">${timerHTML()}</div><div class="banner" id="banner">Buzz when you've unscrambled it!</div></div>`;
+  setView(() => ({ screen: 'wait', title: 'Conundrum', msg: 'Get ready to buzz…' }));
+  await sleep(2000);
+  const TOTAL = 30, locked = new Set(); let remaining = TOTAL, winner = null;
+  while (remaining > 0.5) {
+    const elig = connectedPids().filter((pid) => !locked.has(sideOf(pid)?.id));
+    if (!elig.length) break;
+    const t0 = performance.now();
+    const pid = await waitBuzz({ seconds: remaining, total: TOTAL, eligible: elig, skipLabel: 'Reveal answer' });
+    remaining -= (performance.now() - t0) / 1000;
+    if (!pid) break;
+    banner(`✋ <span class="y">${pname(pid)}</span> buzzed!`);
+    const a = await askText(pid, { prompt: 'Unscramble it!', seconds: 15, maxLen: 9, upper: true, letters: scr.split('') });
+    if (String(a || '').toUpperCase().replace(/[^A-Z]/g, '') === word) { winner = pid; break; }
+    SFX.bad(); banner(`❌ ${pname(pid)}: “${esc(a || 'no answer')}”`);
+    const s = sideOf(pid); if (s) locked.add(s.id);
+    await sleep(1500);
+  }
+  $('#cdt').innerHTML = tilesHTML(word.split(''), 9);
+  if (winner) { const s = sideOf(winner); if (s) awardSide(s.id, 150); SFX.good(); banner(`🎉 <span class="g">${pname(winner)}</span> got it: <span class="y">${word}</span> (+150)`); }
+  else { SFX.bad(); banner(`It was <span class="y">${word}</span>`); }
+  setView((p) => (p.pid === winner ? { screen: 'wait', title: '🎉 Correct! +150', msg: word } : { screen: 'wait', title: `It was ${word}`, msg: '' }));
+  await waitControl([{ id: 'next', label: 'See results ▶' }]);
+}
+
+GAMES.countdown = async function () {
+  await cdLetters(1);
+  await cdNumbers();
+  await cdLetters(2);
+  await cdNumbers();
+  await cdConundrum();
+};
+
+/* =====================================================================
+   PLAYER (PHONE)
+   ===================================================================== */
+const P = { peer: null, conn: null, code: '', name: '', pid: '', joined: false, full: false, retry: null, openTimer: null, lastMain: '' };
+
+function startPlayer(code) {
+  P.code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  P.pid = store.get('xg_pid') || ('p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36));
+  store.set('xg_pid', P.pid);
+  app.innerHTML = '<div id="phone"><div id="phHead"></div><div id="phMain"></div><div id="phCtl"></div></div>';
+  renderJoin('');
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && P.joined && !P.full && !(P.conn && P.conn.open)) connect();
+  });
+}
+
+function renderJoin(err) {
+  $('#phHead').innerHTML = '<div class="nm">🎄 Family Christmas Games</div>';
+  $('#phMain').innerHTML = `<h2>Join the game</h2>
+    <input class="field" id="jcode" maxlength="4" placeholder="ROOM CODE" value="${esc(P.code)}" style="text-transform:uppercase" autocomplete="off">
+    <input class="field" id="jname" maxlength="14" placeholder="Your name" value="${esc(store.get('xg_name') || '')}" autocomplete="off">
+    <button class="btn" id="jgo" style="font-size:1.3em;padding:.7em">Join</button>
+    <div class="err">${esc(err)}</div>`;
+  const go = () => {
+    const c = $('#jcode').value.toUpperCase().replace(/[^A-Z]/g, ''), n = $('#jname').value.trim();
+    if (c.length !== 4) { renderJoin('Enter the 4-letter code from the TV'); return; }
+    if (!n) { renderJoin('Enter your name'); return; }
+    P.code = c; P.name = n.slice(0, 14); store.set('xg_name', P.name);
+    audioInit(); wakeLock();
+    try { history.replaceState(null, '', location.pathname + '?join=' + c); } catch (e) { /* ignore */ }
+    $('#phMain').innerHTML = '<h2>Connecting…</h2><p>Make sure the TV is showing the lobby.</p>';
+    connect();
+  };
+  $('#jgo').onclick = go;
+  $('#jname').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+function connect() {
+  if (typeof Peer === 'undefined') { renderJoin('Could not load the connection library. Check your internet.'); return; }
+  clearTimeout(P.retry); P.retry = null; clearTimeout(P.openTimer);
+  try { if (P.peer) P.peer.destroy(); } catch (e) { /* ignore */ }
+  const peer = new Peer({ debug: 1 }); P.peer = peer;
+  peer.on('open', () => {
+    const conn = peer.connect(PREFIX + P.code, { reliable: true });
+    P.conn = conn;
+    P.openTimer = setTimeout(() => { if (P.conn === conn && !conn.open) lost(); }, 9000);
+    conn.on('open', () => { clearTimeout(P.openTimer); P.joined = true; conn.send({ t: 'hello', pid: P.pid, name: P.name }); });
+    conn.on('data', onPlayerData);
+    conn.on('close', () => { if (P.conn === conn) lost(); });
+    conn.on('error', () => { if (P.conn === conn) lost(); });
+  });
+  peer.on('error', (e) => {
+    if (P.peer !== peer) return;
+    if (e.type === 'peer-unavailable' && !P.joined) { renderJoin(`Room ${P.code} not found. Check the code on the TV.`); return; }
+    lost();
+  });
+}
+
+function lost() {
+  if (P.full || P.retry) return;
+  if (!P.joined) { renderJoin('Could not connect. Check the code and that you have internet, then try again.'); return; }
+  P.lastMain = '';
+  $('#phMain').innerHTML = '<h2>Reconnecting…</h2><p>Hang on, getting you back in.</p>';
+  $('#phCtl').innerHTML = '';
+  P.retry = setTimeout(() => { P.retry = null; connect(); }, 2000);
+}
+
+function sendInput(o) { if (P.conn && P.conn.open) { try { P.conn.send({ t: 'input', ...o }); } catch (e) { /* ignore */ } } }
+
+function onPlayerData(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'full') { P.full = true; $('#phMain').innerHTML = '<h2>Game is full</h2><p>8 players max. Team up with someone!</p>'; return; }
+  if (d.t !== 'view') return;
+  const h = d.h || {};
+  const head = $('#phHead');
+  head.style.setProperty('--side', h.sideColor || 'transparent');
+  head.innerHTML = `<span class="av" style="background:${esc(h.color)}">${esc(initials(h.name))}</span>
+    <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><div class="sc">${Number(h.score) || 0} pts</div>`;
+  const key = JSON.stringify(d.v);
+  if (key !== P.lastMain) { P.lastMain = key; drawMain(d.v || {}); }
+  const ctl = $('#phCtl');
+  ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
+  ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => { if (P.conn && P.conn.open) P.conn.send({ t: 'ctl', id: b.dataset.id }); }; });
+}
+
+function localLocked(t = 'Sent ✓') { $('#phMain').innerHTML = `<h2>${esc(t)}</h2><p>Watch the TV</p>`; }
+
+function drawMain(v) {
+  const m = $('#phMain');
+  if (v.screen === 'buzz') {
+    m.innerHTML = '<button class="buzz" id="buzz">BUZZ!</button>';
+    try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* ignore */ }
+    const b = $('#buzz'); let sent = false;
+    const fire = (e) => { e.preventDefault(); if (sent) return; sent = true; sendInput({ kind: 'buzz' }); try { navigator.vibrate && navigator.vibrate(120); } catch (x) { /* ignore */ } localLocked('Buzzed! ✋'); };
+    b.addEventListener('pointerdown', fire);
+    b.addEventListener('click', fire);
+  } else if (v.screen === 'choice') {
+    m.innerHTML = `<h2 style="font-size:1.2em;color:var(--muted)">${esc(v.title)}</h2><div class="choices">${(v.options || []).map((o, k) => `<button class="choice" data-k="${k}"><span class="L">${esc(o.L)}</span><span>${esc(o.text)}</span></button>`).join('')}</div>`;
+    m.querySelectorAll('.choice').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.k }); localLocked('Locked in ✓'); }; });
+  } else if (v.screen === 'text') {
+    m.innerHTML = `<h2>${esc(v.title)}</h2>
+      ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}
+      <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
+      <button class="btn green" id="tgo" style="font-size:1.3em;padding:.7em">Submit</button>`;
+    const inp = $('#tin');
+    const go = () => { const val = v.upper ? inp.value.toUpperCase() : inp.value; sendInput({ kind: 'answer', value: val.trim() }); localLocked('Sent ✓'); };
+    $('#tgo').onclick = go;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+  } else if (v.screen === 'numbers') {
+    drawNumbersPad(m, v.nums || [], v.target);
+  } else {
+    m.innerHTML = `<h2>${esc(v.title || '')}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}`;
+  }
+}
+
+function drawNumbersPad(m, nums, target) {
+  const toks = []; // {n: index} | {op: '+'}
+  m.innerHTML = `<h2>Target: <span style="color:var(--gold)">${esc(target)}</span></h2>
+    <div class="expr" id="ex"></div><div class="exprval" id="ev"></div>
+    <div class="keypad" style="grid-template-columns:repeat(3,1fr)">${nums.map((n, i) => `<button class="n ${n >= 25 ? 'big' : ''}" data-i="${i}">${n}</button>`).join('')}</div>
+    <div class="keypad">${['+', '-', '*', '/', '(', ')'].map((o) => `<button class="op" data-o="${o}">${o === '*' ? '×' : o === '/' ? '÷' : o === '-' ? '−' : o}</button>`).join('')}<button data-a="back">⌫</button><button data-a="clear">C</button></div>
+    <button class="btn green" id="ngo" style="font-size:1.2em;padding:.6em">Submit</button><div class="err" id="er"></div>`;
+  const str = () => toks.map((t) => (t.n != null ? nums[t.n] : t.op)).join('');
+  const upd = () => {
+    $('#ex').textContent = toks.length ? prettyExpr(str()) : 'Tap numbers and signs';
+    const used = new Set(toks.filter((t) => t.n != null).map((t) => t.n));
+    m.querySelectorAll('[data-i]').forEach((b) => { b.disabled = used.has(+b.dataset.i); });
+    const r = toks.length ? evalExpr(str(), nums) : null;
+    $('#ev').textContent = r && r.ok ? '= ' + r.value : '';
+    $('#er').textContent = '';
+  };
+  m.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => { const last = toks[toks.length - 1]; if (last && (last.n != null || last.op === ')')) return; toks.push({ n: +b.dataset.i }); upd(); }; });
+  m.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { toks.push({ op: b.dataset.o }); upd(); }; });
+  m.querySelector('[data-a="back"]').onclick = () => { toks.pop(); upd(); };
+  m.querySelector('[data-a="clear"]').onclick = () => { toks.length = 0; upd(); };
+  $('#ngo').onclick = () => {
+    const r = evalExpr(str(), nums);
+    if (!r.ok) { $('#er').textContent = r.err; return; }
+    sendInput({ kind: 'answer', value: str() });
+    localLocked(`Sent: ${r.value} ✓`);
+  };
+  upd();
+}
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+makeSnow();
+{
+  const params = new URLSearchParams(location.search);
+  if (params.has('join')) startPlayer(params.get('join'));
+  else renderHome();
+}

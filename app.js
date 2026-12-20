@@ -452,6 +452,10 @@ const GAME_LIST = [
     how: ['Each player (or team) takes the black chair in turn.', '60 seconds of quick-fire questions. Tap A, B or C on your phone, or Pass.', "When time runs out you finish the current question. Each correct answer is worth 20 points."] },
 ];
 
+// Games shown A–Z (ignoring a leading "The")
+const sortKey = (g) => g.name.replace(/^The\s+/i, '').toLowerCase();
+GAME_LIST.sort((x, y) => sortKey(x).localeCompare(sortKey(y), 'en', { numeric: true }));
+
 function renderLobby() {
   H.view = 'lobby'; H.viewFn = null;
   const ps = playersSorted();

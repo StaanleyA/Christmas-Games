@@ -477,6 +477,10 @@ const GAME_LIST = [
     how: ['An international dialling code appears on the TV, like +234.', 'Pick the country it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'riddler', name: 'The Riddler', ico: '🎩', desc: 'Solve the riddle', c1: '#1F6B66',
     how: ['A riddle appears on the TV. Type your answer on your phone, as many guesses as you like.', 'The faster you solve it, the more points: 100 at the start, dropping to 30.', 'Stuck? Tap "Get a hint" on your phone, but it costs 30 points. After 30 seconds everyone gets the hint for free. 8 riddles per game.'] },
+  { id: 'bible', name: 'Guess the Bible Character', ico: '📖', desc: '5 clues, 1 person', c1: '#1E2761',
+    how: ['Five clues about a Bible character appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
+  { id: 'biblequote', name: 'Who Said It? (Bible)', ico: '🗣️', desc: 'Famous Bible quotes', c1: '#3A4250',
+    how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
     how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
@@ -1732,23 +1736,23 @@ GAMES.hangman = async function () {
 };
 
 /* ---------------- GUESS THE COUNTRY ---------------- */
-GAMES.country = async function () {
-  const cs = freshPick('country', window.QUESTIONS.countries, 6);
+async function clueGame({ key, items, noun, unit = 'fact', question, placeholder, logLabel, reveal }) {
+  const cs = freshPick(key, items, 6);
   const PTS = [100, 80, 60, 40, 20];
   for (let n = 0; n < cs.length; n++) {
     const c = cs[n], names = [c.name, ...(c.alt || [])];
     let shown = 0;
     const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
-    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Country ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">${noun} ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
       <div class="facts" id="facts">${c.facts.map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
     const chips = () => {
-      $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ` ✓ fact ${s.fact}` : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join('');
+      $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ` ✓ ${unit} ${s.fact}` : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join('');
     };
     const allDone = () => connectedPids().every((pid) => solved.has(pid));
     H.viewFn = (p) => (solved.has(p.pid)
       ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid).pts}`, msg: 'Keep it secret… waiting for the others' }
-      : { screen: 'text', title: 'Which country is it?', msg: lastMsg[p.pid] || 'Watch the facts on the TV. Guess as many times as you like.', n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder: 'Country name' });
+      : { screen: 'text', title: question, msg: lastMsg[p.pid] || `Watch the ${unit}s on the TV. Guess as many times as you like.`, n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder });
     const onGuess = (p, d) => {
       if (d.kind !== 'answer' || solved.has(p.pid) || !shown) return;
       const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
@@ -1765,7 +1769,7 @@ GAMES.country = async function () {
       const secs = shown < 5 ? 15 : 20;
       await pend((done) => {
         H.inputHandler = (p, d) => { onGuess(p, d); if (allDone()) done(); };
-        setControls([{ id: 'next', label: shown < 5 ? 'Next fact ▶' : 'Reveal answer ▶' }]);
+        setControls([{ id: 'next', label: shown < 5 ? `Next ${unit} ▶` : 'Reveal answer ▶' }]);
         H.onControl = () => done();
         const stop = runTimer(secs, done);
         if (allDone()) setTimeout(done, 0);
@@ -1775,12 +1779,29 @@ GAMES.country = async function () {
     }
     for (let i = 0; i < 5; i++) { const el = $('#f' + i); if (el && !el.classList.contains('open')) { el.classList.add('open'); el.querySelector('.ftxt').textContent = c.facts[i]; } }
     SFX.good();
-    logQ(`Country with: “${c.facts[0]}”`, c.name, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
-    banner(`<span style="font-size:1.6em">${esc(c.flag || '')}</span> It's <span class="y">${esc(c.name)}</span>!`);
-    setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${c.name}! +${s.pts}`, msg: `You got it after fact ${s.fact}` } : { screen: 'wait', title: `It was ${c.name}`, msg: 'No points this time' }; });
-    await autoNext(n < cs.length - 1 ? 'Next country ▶' : 'See results ▶');
+    logQ(logLabel(c), c.name, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
+    banner(reveal(c));
+    setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${c.name}! +${s.pts}`, msg: `You got it after ${unit} ${s.fact}` } : { screen: 'wait', title: `It was ${c.name}`, msg: 'No points this time' }; });
+    await autoNext(n < cs.length - 1 ? `Next ${noun.toLowerCase()} ▶` : 'See results ▶');
   }
-};
+}
+GAMES.country = () => clueGame({
+  key: 'country', items: window.QUESTIONS.countries, noun: 'Country', unit: 'fact', question: 'Which country is it?', placeholder: 'Country name',
+  logLabel: (c) => `Country with: “${c.facts[0]}”`,
+  reveal: (c) => `<span style="font-size:1.6em">${esc(c.flag || '')}</span> It's <span class="y">${esc(c.name)}</span>!`,
+});
+GAMES.bible = () => clueGame({
+  key: 'bible', items: window.QUESTIONS.bibleChars, noun: 'Character', unit: 'clue', question: 'Who is this Bible character?', placeholder: 'Name',
+  logLabel: (c) => `Bible character: “${c.facts[0]}”`,
+  reveal: (c) => `📖 It's <span class="y">${esc(c.name)}</span>!`,
+});
+
+/* ---------------- WHO SAID IT? (Bible edition) ---------------- */
+GAMES.biblequote = () => guessQuiz({
+  key: 'biblequote', items: window.QUESTIONS.bibleQuotes, ask: 'Who said it?', secs: 25,
+  label: (it) => `“${it.q}”`,
+  prompt: (it) => `<div class="quote">“${esc(it.q)}”<small>${esc(it.ref)} (KJV)</small></div>`,
+});
 
 /* ---------------- MASTERMIND (quiz show) ---------------- */
 function chairAnswer(side, opts, title) {

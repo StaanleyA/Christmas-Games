@@ -2010,6 +2010,15 @@ const SIGNS = {
   novehicles: () => sRing(''),
   minspeed: () => sBlue(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" fill="#fff" text-anchor="middle">30</text>`),
   endminspeed: () => sBlue(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" fill="#fff" text-anchor="middle">30</text><line x1="20" y1="80" x2="80" y2="20" stroke="${SIGN_RED}" stroke-width="8"/>`),
+  speed40: () => sRing(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">40</text>`),
+  speed50: () => sRing(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">50</text>`),
+  speed70: () => sRing(`<text x="50" y="64" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">70</text>`),
+  turnright: () => sBlue(`<path d="M38 80 V52 a10 10 0 0 1 10 -10 H60" fill="none" stroke="#fff" stroke-width="10"/><polygon points="78,42 58,26 58,58" fill="#fff"/>`),
+  eitherside: () => sBlue(`<line x1="50" y1="22" x2="50" y2="44" stroke="#fff" stroke-width="9"/><path d="M50 44 L32 64" stroke="#fff" stroke-width="9" fill="none"/><polygon points="24,74 26,54 42,68" fill="#fff"/><path d="M50 44 L68 64" stroke="#fff" stroke-width="9" fill="none"/><polygon points="76,74 74,54 58,68" fill="#fff"/>`),
+  hump: () => sTri(`<rect x="22" y="72" width="56" height="7" fill="#000"/><path d="M34 72 Q50 52 66 72 Z" fill="#000"/>`),
+  gate: () => sTri(`<rect x="26" y="56" width="48" height="7" fill="#000"/><rect x="28" y="50" width="5" height="30" fill="#000"/><rect x="67" y="50" width="5" height="30" fill="#000"/><rect x="26" y="68" width="48" height="5" fill="#000"/><rect x="40" y="56" width="4" height="17" fill="#000"/><rect x="56" y="56" width="4" height="17" fill="#000"/>`),
+  tunnel: () => sTri(`<path d="M28 80 V62 a22 22 0 0 1 44 0 V80 Z" fill="#000"/><path d="M38 80 V64 a12 12 0 0 1 24 0 V80 Z" fill="#fff"/>`),
+  narrowsright: () => sTri(`<line x1="40" y1="80" x2="40" y2="38" stroke="#000" stroke-width="6"/><path d="M64 80 V68 L54 56 V38" fill="none" stroke="#000" stroke-width="6"/>`),
   uneven: () => sTri(`<path d="M24 74 Q32 60 40 74 Q48 60 56 74 Q64 60 72 74 Q76 70 78 74" fill="none" stroke="#000" stroke-width="6"/>`),
 };
 const signSVG = (id) => `<svg viewBox="0 0 100 100" class="signsvg">${(SIGNS[id] || (() => ''))()}</svg>`;

@@ -953,3 +953,444 @@ QX.bibleQuotes = [
   ["Almost thou persuadest me to be a Christian", "King Agrippa", "Acts 26:28"],
   ["I have fought a good fight, I have finished my course, I have kept the faith", "Paul", "2 Timothy 4:7"],
 ].map(([q, a, ref]) => ({ q, a, ref }));
+
+// =====================================================================
+//  EXTRA QUESTIONS, ROUND 3
+// =====================================================================
+QX.millionaire.push(
+  { lvl: 1, q: "What is a baby dog called?", a: ["Puppy", "Kitten", "Calf", "Foal"] },
+  { lvl: 1, q: "Which planet do we live on?", a: ["Earth", "Mars", "Venus", "Saturn"] },
+  { lvl: 1, q: "How many months are there in a year?", a: ["12", "10", "11", "13"] },
+  { lvl: 1, q: "Which animal says 'moo'?", a: ["Cow", "Sheep", "Pig", "Goat"] },
+  { lvl: 1, q: "What is 5 × 5?", a: ["25", "20", "10", "30"] },
+  { lvl: 1, q: "Which is the coldest season?", a: ["Winter", "Autumn", "Spring", "Summer"] },
+  { lvl: 1, q: "What do teachers traditionally write on a blackboard with?", a: ["Chalk", "Crayon", "Ink", "Paint"] },
+  { lvl: 1, q: "What is the capital of England?", a: ["London", "Manchester", "Birmingham", "Liverpool"] },
+  { lvl: 1, q: "How many legs does a cat have?", a: ["4", "2", "6", "8"] },
+  { lvl: 1, q: "Which fruit is most wine made from?", a: ["Grapes", "Apples", "Oranges", "Bananas"] },
+  { lvl: 2, q: "What is the largest continent?", a: ["Asia", "Africa", "North America", "Europe"] },
+  { lvl: 2, q: "In which country is the Great Pyramid of Giza?", a: ["Egypt", "Mexico", "Peru", "Sudan"] },
+  { lvl: 2, q: "How many sides does a pentagon have?", a: ["5", "6", "4", "7"] },
+  { lvl: 2, q: "Which scientist came up with the theory of relativity?", a: ["Albert Einstein", "Isaac Newton", "Stephen Hawking", "Galileo Galilei"] },
+  { lvl: 2, q: "What is the smallest planet in our solar system?", a: ["Mercury", "Mars", "Venus", "Neptune"] },
+  { lvl: 2, q: "In which country did the ancient Olympic Games begin?", a: ["Greece", "Italy", "Egypt", "France"] },
+  { lvl: 2, q: "What is the chemical formula for water?", a: ["H2O", "CO2", "O2", "NaCl"] },
+  { lvl: 2, q: "Which city was Nigeria's capital before Abuja?", a: ["Lagos", "Ibadan", "Kano", "Enugu"] },
+  { lvl: 2, q: "Who painted 'The Starry Night'?", a: ["Vincent van Gogh", "Pablo Picasso", "Claude Monet", "Salvador Dalí"] },
+  { lvl: 2, q: "How many players does a basketball team have on court?", a: ["5", "6", "7", "4"] },
+  { lvl: 3, q: "What is the capital of New Zealand?", a: ["Wellington", "Auckland", "Christchurch", "Queenstown"] },
+  { lvl: 3, q: "Which planet has a giant storm called the Great Red Spot?", a: ["Jupiter", "Mars", "Saturn", "Neptune"] },
+  { lvl: 3, q: "In which year did the Titanic sink?", a: ["1912", "1905", "1915", "1920"] },
+  { lvl: 3, q: "What is the largest country in Africa by area?", a: ["Algeria", "Nigeria", "DR Congo", "Sudan"] },
+  { lvl: 3, q: "Which element has the chemical symbol K?", a: ["Potassium", "Krypton", "Calcium", "Carbon"] },
+  { lvl: 3, q: "Who wrote the novel '1984'?", a: ["George Orwell", "Aldous Huxley", "H.G. Wells", "Ray Bradbury"] },
+  { lvl: 3, q: "What is the currency of Switzerland?", a: ["Swiss franc", "Euro", "Krone", "Schilling"] },
+  { lvl: 3, q: "Roughly how fast does light travel?", a: ["300,000 km per second", "30,000 km per second", "3,000 km per second", "3 million km per second"] },
+  { lvl: 3, q: "In which ocean is the Bermuda Triangle?", a: ["Atlantic", "Pacific", "Indian", "Arctic"] },
+  { lvl: 3, q: "Which Nigerian author wrote 'Purple Hibiscus'?", a: ["Chimamanda Ngozi Adichie", "Chinua Achebe", "Wole Soyinka", "Buchi Emecheta"] },
+);
+
+QX.chase.push(
+  { q: "What is the capital of Wales?", a: ["Cardiff", "Swansea", "Newport"] },
+  { q: "How many days are there in June?", a: ["30", "31", "28"] },
+  { q: "Which animal is famous for changing colour?", a: ["Chameleon", "Gecko", "Iguana"] },
+  { q: "What are chips made from?", a: ["Potatoes", "Carrots", "Parsnips"] },
+  { q: "Which planet is closest in size to Earth?", a: ["Venus", "Mars", "Mercury"] },
+  { q: "What is 100 ÷ 4?", a: ["25", "20", "40"] },
+  { q: "Which bird is the national symbol of the USA?", a: ["Bald eagle", "Turkey", "Hawk"] },
+  { q: "What do you call a word that means the opposite of another?", a: ["Antonym", "Synonym", "Homonym"] },
+  { q: "Which London landmark is a giant observation wheel?", a: ["The London Eye", "The Shard", "The Gherkin"] },
+  { q: "What colour is chlorophyll?", a: ["Green", "Yellow", "Red"] },
+  { q: "How many hours are there in a day?", a: ["24", "12", "36"] },
+  { q: "Which fruit is dried to make a raisin?", a: ["Grape", "Plum", "Fig"] },
+  { q: "What is a dried plum called?", a: ["Prune", "Date", "Sultana"] },
+  { q: "What is the largest living bird?", a: ["Ostrich", "Emu", "Eagle"] },
+  { q: "Which sport is played with a puck?", a: ["Ice hockey", "Curling", "Lacrosse"] },
+  { q: "At what temperature does water freeze in Fahrenheit?", a: ["32°F", "0°F", "100°F"] },
+  { q: "What is the longest river in the UK?", a: ["River Severn", "River Thames", "River Trent"] },
+  { q: "What does a botanist study?", a: ["Plants", "Rocks", "Stars"] },
+  { q: "How many sides does a heptagon have?", a: ["7", "6", "9"] },
+  { q: "Who was the UK's first woman Prime Minister?", a: ["Margaret Thatcher", "Theresa May", "Liz Truss"] },
+  { q: "Which gas do we breathe out?", a: ["Carbon dioxide", "Oxygen", "Helium"] },
+  { q: "How many players does a volleyball team have on court?", a: ["6", "5", "7"] },
+  { q: "Which organs do you breathe with?", a: ["Lungs", "Kidneys", "Liver"] },
+  { q: "Which planet is often called the Morning Star?", a: ["Venus", "Mars", "Jupiter"] },
+  { q: "In which city is the Statue of Liberty?", a: ["New York", "Washington, D.C.", "Boston"] },
+  { q: "What is a baby horse called?", a: ["Foal", "Calf", "Lamb"] },
+  { q: "What is 15 + 27?", a: ["42", "32", "52"] },
+  { q: "Which language is mainly spoken in Mexico?", a: ["Spanish", "Portuguese", "English"] },
+  { q: "Which young wizard has a lightning-shaped scar?", a: ["Harry Potter", "Gandalf", "Merlin"] },
+  { q: "How many legs does an insect have?", a: ["6", "8", "4"] },
+);
+
+QX.mastermind.push(
+  { q: "What is the chemical symbol for sodium?", a: ["Na", "So", "Sd"] },
+  { q: "In which country is the city of Marrakech?", a: ["Morocco", "Egypt", "Tunisia"] },
+  { q: "What is the longest river in Nigeria?", a: ["Niger", "Benue", "Ogun"] },
+  { q: "On which planet is a day longer than a year?", a: ["Venus", "Mercury", "Mars"] },
+  { q: "Who wrote 'Pride and Prejudice'?", a: ["Jane Austen", "Charlotte Brontë", "Emily Brontë"] },
+  { q: "What is the square root of 144?", a: ["12", "14", "11"] },
+  { q: "Which artist cut off part of his own ear?", a: ["Vincent van Gogh", "Pablo Picasso", "Claude Monet"] },
+  { q: "What is the capital of Turkey?", a: ["Ankara", "Istanbul", "Izmir"] },
+  { q: "How many grams are in a kilogram?", a: ["1,000", "100", "10,000"] },
+  { q: "What is a group of crows called?", a: ["A murder", "A flock", "A parliament"] },
+  { q: "Who came up with the three laws of motion?", a: ["Isaac Newton", "Albert Einstein", "Galileo Galilei"] },
+  { q: "Which country did Nelson Mandela lead?", a: ["South Africa", "Zimbabwe", "Kenya"] },
+  { q: "What is the capital of Brazil?", a: ["Brasília", "Rio de Janeiro", "São Paulo"] },
+  { q: "Which vitamin are oranges famous for?", a: ["Vitamin C", "Vitamin D", "Vitamin K"] },
+  { q: "In which sport would you do a slam dunk?", a: ["Basketball", "Volleyball", "Tennis"] },
+  { q: "Who is known as the father of Afrobeat?", a: ["Fela Kuti", "King Sunny Adé", "Burna Boy"] },
+  { q: "What is the capital of Ethiopia?", a: ["Addis Ababa", "Asmara", "Nairobi"] },
+  { q: "Which gas is usually used to make party balloons float?", a: ["Helium", "Nitrogen", "Oxygen"] },
+  { q: "What is the main language spoken in Quebec?", a: ["French", "English", "Spanish"] },
+  { q: "What colour is a giraffe's tongue?", a: ["Dark purple-blue", "Pink", "Red"] },
+  { q: "What is England's national flower?", a: ["Rose", "Daffodil", "Thistle"] },
+  { q: "What is the national flower of Wales?", a: ["Daffodil", "Rose", "Shamrock"] },
+  { q: "What is the smallest country in the world?", a: ["Vatican City", "Monaco", "San Marino"] },
+  { q: "What is the currency of India?", a: ["Rupee", "Rupiah", "Ringgit"] },
+  { q: "Which planet is furthest from the Sun?", a: ["Neptune", "Uranus", "Saturn"] },
+);
+
+QX.onepct.push(
+  { pct: 90, q: "What comes next? Monday, Tuesday, Wednesday, …", a: ["Thursday", "Friday", "Sunday", "Saturday"] },
+  { pct: 90, q: "How many legs do 2 dogs have altogether?", a: ["8", "4", "6", "10"] },
+  { pct: 80, q: "What is half of 50?", a: ["25", "20", "30", "15"] },
+  { pct: 80, q: "What letter comes next? Z, Y, X, W, …", a: ["V", "U", "T", "S"] },
+  { pct: 70, q: "You have three £5 notes and two £10 notes. How much money is that?", a: ["£35", "£30", "£25", "£40"] },
+  { pct: 70, q: "What is 10% of 250?", a: ["25", "2.5", "50", "10"] },
+  { pct: 60, q: "A bus starts empty. 5 people get on, 2 get off, then 4 get on. How many are on the bus?", a: ["7", "11", "9", "6"] },
+  { pct: 60, q: "Which is longer: 100 minutes or 1.5 hours?", a: ["100 minutes", "1.5 hours", "They're the same", "It depends"] },
+  { pct: 50, q: "What comes next? 3, 6, 12, 24, …", a: ["48", "36", "30", "42"] },
+  { pct: 50, q: "How many sides do 3 triangles and 2 squares have in total?", a: ["17", "15", "18", "20"] },
+  { pct: 40, q: "2 people paint 2 fences in 2 hours. How many fences can 4 people paint in 4 hours?", a: ["8", "4", "16", "2"] },
+  { pct: 40, q: "What letter comes next? A, B, D, G, K, …", a: ["P", "O", "Q", "N"] },
+  { pct: 30, q: "How many times does the digit 9 appear in the numbers 1 to 100?", a: ["20", "19", "10", "11"] },
+  { pct: 30, q: "What comes next? 1, 3, 6, 10, 15, …", a: ["21", "20", "25", "18"] },
+  { pct: 20, q: "A man has 6 sisters. Each sister has exactly 1 brother. How many children are in the family?", a: ["7", "12", "13", "8"] },
+  { pct: 20, q: "Which is bigger: 2 to the power of 5, or 5 to the power of 2?", a: ["2 to the power of 5", "5 to the power of 2", "They're equal", "You can't tell"] },
+  { pct: 10, q: "What comes next? 1, 2, 6, 24, 120, …", a: ["720", "240", "600", "144"] },
+  { pct: 10, q: "A snail climbs 3m up a 10m wall each day and slides back 2m each night. On which day does it reach the top?", a: ["Day 8", "Day 10", "Day 7", "Day 9"] },
+  { pct: 5, q: "How many times do a clock's hour and minute hands overlap in 12 hours?", a: ["11", "12", "10", "24"] },
+  { pct: 5, q: "What comes next? 1, 4, 27, 256, …", a: ["3125", "1024", "625", "512"] },
+  { pct: 1, q: "What comes next? 2, 3, 5, 9, 17, …", a: ["33", "31", "25", "34"] },
+  { pct: 1, q: "What letter comes next? S, M, T, W, T, F, …", a: ["S", "M", "T", "F"] },
+);
+
+QX.catchphrase.push(
+  { clue: "🐢🐇", answer: "The tortoise and the hare", alt: ["Tortoise and the hare", "Tortoise and hare"] },
+  { clue: "🍎🥧", answer: "Apple pie" },
+  { clue: "💰🌳", answer: "Money doesn't grow on trees", alt: ["Money tree", "Money grows on trees"] },
+  { clue: "🐻🤗", answer: "Bear hug" },
+  { clue: "🔥🎆", answer: "Fireworks", alt: ["Firework"] },
+  { clue: "🌙💡", answer: "Moonlight", alt: ["Moon light"] },
+  { clue: "👀🍭", answer: "Eye candy" },
+  { clue: "🕷️👨", answer: "Spider-Man", alt: ["Spiderman", "Spider man"] },
+  { clue: "🧀🍰", answer: "Cheesecake", alt: ["Cheese cake"] },
+  { clue: "🫖⏰", answer: "Tea time", alt: ["Teatime"] },
+  { clue: "🦷🧚", answer: "Tooth fairy" },
+  { clue: "🧠🧊", answer: "Brain freeze" },
+  { clue: "📦🤔", answer: "Think outside the box", alt: ["Outside the box"] },
+  { clue: "🐺🐑", answer: "Wolf in sheep's clothing", alt: ["Wolf in sheeps clothing"] },
+  { clue: "🍯🐝", answer: "Honeybee", alt: ["Honey bee"] },
+  { clue: "🧊🧊👶", answer: "Ice Ice Baby" },
+);
+
+QX.lingo.push(
+  "ACTOR", "ALARM", "BADGE", "BAKER", "BERRY", "BLADE", "BLOOM", "BOARD", "BRAIN", "BRICK", "CABIN", "CAMEL", "CHALK",
+  "CHARM", "CHEST", "CHILD", "COAST", "COUCH", "CREAM", "DAISY", "DIARY", "EAGLE", "FAIRY", "FENCE", "FIELD", "FRUIT",
+  "GIANT", "GLOVE", "GRASS", "HORSE", "JEWEL", "KOALA", "LUNCH", "MANGO", "MOUSE", "NURSE", "ONION", "PAINT", "PEARL",
+  "PILOT", "PIZZA", "PLATE", "PRIZE", "PUPPY", "RADIO", "ROBIN", "SALAD", "SCARF", "SHELL", "SHIRT", "SKATE", "SNACK",
+  "SPICE", "STAMP", "STONE", "SWEET", "TEETH", "THUMB", "TOWEL", "TOWER", "TRUCK", "UNCLE", "VOICE", "WHALE", "WORLD", "YACHT",
+);
+
+QX.conundrums.push(
+  "BACKWARDS", "BEAUTIFUL", "BLUEBERRY", "CAMPFIRES", "CHAMPAGNE", "CROCODILE", "DETECTIVE", "DINOSAURS", "ELEPHANTS",
+  "FANTASTIC", "HAMBURGER", "LIGHTNING", "MAGICIANS", "MARMALADE", "MOTORBIKE", "NIGHTMARE", "PAINTINGS", "POSTCARDS",
+  "SNOWBALLS", "SUNFLOWER", "TELESCOPE", "WAREHOUSE", "WATERFALL",
+);
+
+QX.price.push(
+  { emoji: "🥤", name: "2-litre bottle of cola", desc: "Big brand", price: 2.25 },
+  { emoji: "🧈", name: "250g block of butter", desc: "Big brand", price: 2.50 },
+  { emoji: "🍫", name: "A standard chocolate bar", desc: "About 45g, big brand", price: 1.25 },
+  { emoji: "📺", name: "One month of Netflix", desc: "Standard plan, UK", price: 12.99 },
+  { emoji: "🚌", name: "A single London bus fare", desc: "Pay as you go", price: 1.75 },
+  { emoji: "🍟", name: "Large fries", desc: "Fast-food chain", price: 2.50 },
+  { emoji: "🎄", name: "Box of 10 Christmas crackers", desc: "Supermarket", price: 8 },
+  { emoji: "🧴", name: "Bottle of washing-up liquid", desc: "Supermarket own brand", price: 1.00 },
+  { emoji: "🧀", name: "400g block of cheddar", desc: "Supermarket", price: 3.50 },
+  { emoji: "🍪", name: "Pack of digestive biscuits", desc: "About 400g", price: 1.10 },
+  { emoji: "🍗", name: "Whole chicken, about 1.5kg", desc: "Supermarket", price: 5.00 },
+  { emoji: "☕", name: "Jar of instant coffee", desc: "200g, big brand", price: 7.00 },
+  { emoji: "🧃", name: "1 litre of orange juice", desc: "Supermarket", price: 1.50 },
+);
+
+QX.pointless.push(
+  { q: "Name a fruit that is yellow when it's ripe", answers: [
+    { a: "Banana", n: 60, alt: ["Bananas"] }, { a: "Lemon", n: 30, alt: ["Lemons"] }, { a: "Mango", n: 8 }, { a: "Pineapple", n: 6 }, { a: "Grapefruit", n: 4 },
+    { a: "Plantain", n: 4 }, { a: "Pear", n: 3 }, { a: "Melon", n: 3, alt: ["Honeydew melon", "Honeydew"] }, { a: "Papaya", n: 2 }, { a: "Star fruit", n: 2, alt: ["Starfruit", "Carambola"] },
+    { a: "Yellow apple", n: 1, alt: ["Golden Delicious"] }, { a: "Guava", n: 1 }, { a: "Quince", n: 0 }, { a: "Physalis", n: 0, alt: ["Cape gooseberry"] } ] },
+  { q: "Name a city in the UK", answers: [
+    { a: "London", n: 40 }, { a: "Manchester", n: 35 }, { a: "Birmingham", n: 30 }, { a: "Liverpool", n: 25 }, { a: "Leeds", n: 20 }, { a: "Glasgow", n: 15 },
+    { a: "Edinburgh", n: 15 }, { a: "Bristol", n: 12 }, { a: "Sheffield", n: 10 }, { a: "Newcastle", n: 10 }, { a: "Cardiff", n: 10 }, { a: "Nottingham", n: 8 },
+    { a: "Leicester", n: 6 }, { a: "Belfast", n: 6 }, { a: "Oxford", n: 5 }, { a: "Cambridge", n: 5 }, { a: "Southampton", n: 5 }, { a: "Brighton", n: 5, alt: ["Brighton and Hove"] },
+    { a: "Coventry", n: 4 }, { a: "York", n: 4 }, { a: "Bath", n: 3 }, { a: "Aberdeen", n: 3 }, { a: "Plymouth", n: 3 }, { a: "Portsmouth", n: 3 },
+    { a: "Dundee", n: 2 }, { a: "Swansea", n: 2 }, { a: "Norwich", n: 2 }, { a: "Exeter", n: 2 }, { a: "Derby", n: 2 }, { a: "Hull", n: 2, alt: ["Kingston upon Hull"] },
+    { a: "Bradford", n: 1 }, { a: "Stoke-on-Trent", n: 1, alt: ["Stoke"] }, { a: "Wolverhampton", n: 1 }, { a: "Sunderland", n: 1 }, { a: "Preston", n: 1 },
+    { a: "Lancaster", n: 1 }, { a: "Chester", n: 1 }, { a: "Durham", n: 1 }, { a: "Canterbury", n: 1 }, { a: "Winchester", n: 1 }, { a: "Salisbury", n: 1 },
+    { a: "Lincoln", n: 1 }, { a: "Worcester", n: 1 }, { a: "Gloucester", n: 1 }, { a: "Peterborough", n: 1 }, { a: "Carlisle", n: 1 }, { a: "Inverness", n: 1 },
+    { a: "Stirling", n: 1 }, { a: "Perth", n: 1 }, { a: "Derry", n: 1, alt: ["Londonderry"] }, { a: "Newport", n: 1 }, { a: "St Davids", n: 0, alt: ["St David's"] },
+    { a: "Wells", n: 0 }, { a: "Ely", n: 0 }, { a: "Truro", n: 0 }, { a: "Lichfield", n: 0 }, { a: "Ripon", n: 0 }, { a: "Armagh", n: 0 }, { a: "Lisburn", n: 0 },
+    { a: "Newry", n: 0 }, { a: "St Asaph", n: 0 }, { a: "Bangor", n: 0 }, { a: "Wrexham", n: 0 }, { a: "Dunfermline", n: 0 }, { a: "Chelmsford", n: 0 },
+    { a: "Colchester", n: 0 }, { a: "Doncaster", n: 0 }, { a: "Milton Keynes", n: 0 }, { a: "Southend-on-Sea", n: 0, alt: ["Southend"] }, { a: "Hereford", n: 0 },
+    { a: "Wakefield", n: 0 }, { a: "Salford", n: 0 }, { a: "St Albans", n: 0 }, { a: "Chichester", n: 0 } ] },
+  { q: "Name a musical instrument", answers: [
+    { a: "Piano", n: 40 }, { a: "Guitar", n: 40 }, { a: "Drums", n: 25, alt: ["Drum", "Drum kit"] }, { a: "Violin", n: 25 }, { a: "Trumpet", n: 15 }, { a: "Flute", n: 12 },
+    { a: "Saxophone", n: 10, alt: ["Sax"] }, { a: "Clarinet", n: 8 }, { a: "Cello", n: 8 }, { a: "Harp", n: 6 }, { a: "Keyboard", n: 6 }, { a: "Recorder", n: 5 },
+    { a: "Trombone", n: 5 }, { a: "Bass guitar", n: 4, alt: ["Bass"] }, { a: "Tuba", n: 3 }, { a: "Ukulele", n: 3 }, { a: "Organ", n: 3 }, { a: "Harmonica", n: 3 },
+    { a: "Xylophone", n: 3 }, { a: "Accordion", n: 2 }, { a: "Banjo", n: 2 }, { a: "Triangle", n: 2 }, { a: "Tambourine", n: 2 }, { a: "Oboe", n: 2 },
+    { a: "Double bass", n: 2 }, { a: "Bagpipes", n: 2 }, { a: "Bassoon", n: 1 }, { a: "French horn", n: 1 }, { a: "Viola", n: 1 }, { a: "Sitar", n: 1 },
+    { a: "Mandolin", n: 1 }, { a: "Glockenspiel", n: 1 }, { a: "Talking drum", n: 1 }, { a: "Djembe", n: 1 }, { a: "Piccolo", n: 1 }, { a: "Didgeridoo", n: 1 },
+    { a: "Steel drums", n: 1, alt: ["Steel pan", "Steelpan"] }, { a: "Kora", n: 0 }, { a: "Cor anglais", n: 0 }, { a: "Harpsichord", n: 0 }, { a: "Theremin", n: 0 },
+    { a: "Euphonium", n: 0 }, { a: "Lute", n: 0 }, { a: "Zither", n: 0 }, { a: "Balalaika", n: 0 }, { a: "Celesta", n: 0 }, { a: "Marimba", n: 0 } ] },
+  { q: "Name a country in Europe", answers: [
+    { a: "France", n: 40 }, { a: "Spain", n: 38 }, { a: "Italy", n: 35 }, { a: "Germany", n: 35 }, { a: "Portugal", n: 20 }, { a: "Greece", n: 15 },
+    { a: "Netherlands", n: 12, alt: ["Holland", "The Netherlands"] }, { a: "United Kingdom", n: 10, alt: ["UK", "Britain", "Great Britain", "England", "Scotland", "Wales"] },
+    { a: "Belgium", n: 10 }, { a: "Switzerland", n: 10 }, { a: "Ireland", n: 10 }, { a: "Poland", n: 8 }, { a: "Sweden", n: 8 }, { a: "Norway", n: 7 },
+    { a: "Denmark", n: 7 }, { a: "Austria", n: 6 }, { a: "Finland", n: 5 }, { a: "Russia", n: 5 }, { a: "Czech Republic", n: 4, alt: ["Czechia"] }, { a: "Hungary", n: 4 },
+    { a: "Croatia", n: 4 }, { a: "Iceland", n: 4 }, { a: "Turkey", n: 3 }, { a: "Romania", n: 3 }, { a: "Ukraine", n: 3 }, { a: "Bulgaria", n: 2 }, { a: "Serbia", n: 2 },
+    { a: "Luxembourg", n: 2 }, { a: "Monaco", n: 2 }, { a: "Malta", n: 2 }, { a: "Cyprus", n: 2 }, { a: "Slovakia", n: 1 }, { a: "Slovenia", n: 1 }, { a: "Estonia", n: 1 },
+    { a: "Latvia", n: 1 }, { a: "Lithuania", n: 1 }, { a: "Belarus", n: 1 }, { a: "Albania", n: 1 }, { a: "Montenegro", n: 1 }, { a: "Bosnia and Herzegovina", n: 1, alt: ["Bosnia"] },
+    { a: "North Macedonia", n: 0, alt: ["Macedonia"] }, { a: "Moldova", n: 0 }, { a: "Andorra", n: 0 }, { a: "Liechtenstein", n: 0 }, { a: "San Marino", n: 0 },
+    { a: "Vatican City", n: 0, alt: ["Vatican"] }, { a: "Kosovo", n: 0 } ] },
+  { q: "Name a type of bird", answers: [
+    { a: "Robin", n: 25 }, { a: "Eagle", n: 20 }, { a: "Pigeon", n: 20 }, { a: "Sparrow", n: 18 }, { a: "Owl", n: 12 }, { a: "Blackbird", n: 10 }, { a: "Crow", n: 10 },
+    { a: "Parrot", n: 10 }, { a: "Seagull", n: 10, alt: ["Gull"] }, { a: "Swan", n: 8 }, { a: "Duck", n: 8 }, { a: "Penguin", n: 8 }, { a: "Magpie", n: 6 },
+    { a: "Ostrich", n: 5 }, { a: "Flamingo", n: 5 }, { a: "Peacock", n: 5 }, { a: "Starling", n: 4 }, { a: "Blue tit", n: 4 }, { a: "Hawk", n: 4 }, { a: "Dove", n: 4 },
+    { a: "Chicken", n: 4 }, { a: "Wren", n: 3 }, { a: "Kingfisher", n: 3 }, { a: "Falcon", n: 3 }, { a: "Woodpecker", n: 3 }, { a: "Swallow", n: 3 }, { a: "Goose", n: 3 },
+    { a: "Turkey", n: 3 }, { a: "Pelican", n: 2 }, { a: "Heron", n: 2 }, { a: "Puffin", n: 2 }, { a: "Kiwi", n: 2 }, { a: "Toucan", n: 2 }, { a: "Vulture", n: 2 },
+    { a: "Budgie", n: 2, alt: ["Budgerigar"] }, { a: "Canary", n: 2 }, { a: "Hummingbird", n: 2 }, { a: "Emu", n: 1 }, { a: "Albatross", n: 1 }, { a: "Cuckoo", n: 1 },
+    { a: "Kestrel", n: 1 }, { a: "Pheasant", n: 1 }, { a: "Goldfinch", n: 1 }, { a: "Jay", n: 1 }, { a: "Nightingale", n: 1 }, { a: "Lark", n: 1 }, { a: "Raven", n: 1 },
+    { a: "Macaw", n: 1 }, { a: "Cockatoo", n: 1 }, { a: "Partridge", n: 1 }, { a: "Quail", n: 1 }, { a: "Stork", n: 1 }, { a: "Crane", n: 1 }, { a: "Dodo", n: 1 },
+    { a: "Rook", n: 0 }, { a: "Jackdaw", n: 0 }, { a: "Chaffinch", n: 0 }, { a: "Nuthatch", n: 0 }, { a: "Treecreeper", n: 0 }, { a: "Bittern", n: 0 },
+    { a: "Lapwing", n: 0 }, { a: "Curlew", n: 0 }, { a: "Cassowary", n: 0 }, { a: "Hoopoe", n: 0 }, { a: "Ibis", n: 0 }, { a: "Kookaburra", n: 0 } ] },
+  { q: "Name one of the seven dwarfs in Disney's 'Snow White'", answers: [
+    { a: "Dopey", n: 40 }, { a: "Grumpy", n: 35 }, { a: "Sleepy", n: 25 }, { a: "Happy", n: 25 }, { a: "Sneezy", n: 20 }, { a: "Doc", n: 15 }, { a: "Bashful", n: 10 } ] },
+);
+
+QX.fortunes.push(
+  { q: "Name something you find in a bathroom", answers: [
+    { a: "Toilet", n: 30, alt: ["Loo"] }, { a: "Bath", n: 20, alt: ["Bathtub"] }, { a: "Shower", n: 15 }, { a: "Sink", n: 12, alt: ["Basin"] },
+    { a: "Toothbrush", n: 8, alt: ["Toothpaste"] }, { a: "Towel", n: 7, alt: ["Towels"] }, { a: "Mirror", n: 5 } ] },
+  { q: "Name a popular breakfast food", answers: [
+    { a: "Cereal", n: 30, alt: ["Cornflakes", "Cereals"] }, { a: "Toast", n: 22, alt: ["Bread"] }, { a: "Eggs", n: 18, alt: ["Egg"] }, { a: "Bacon", n: 12 },
+    { a: "Porridge", n: 8, alt: ["Oats"] }, { a: "Pancakes", n: 5, alt: ["Pancake"] } ] },
+  { q: "Name something you'd see at a wedding", answers: [
+    { a: "Bride", n: 25 }, { a: "Cake", n: 20, alt: ["Wedding cake"] }, { a: "Rings", n: 15, alt: ["Ring"] }, { a: "Flowers", n: 12, alt: ["Bouquet"] },
+    { a: "Dress", n: 10, alt: ["Wedding dress"] }, { a: "Confetti", n: 6 } ] },
+  { q: "Name something people do at a party", answers: [
+    { a: "Dance", n: 35, alt: ["Dancing"] }, { a: "Eat", n: 20, alt: ["Food", "Eating"] }, { a: "Drink", n: 18, alt: ["Drinking"] }, { a: "Talk", n: 10, alt: ["Chat", "Chatting"] },
+    { a: "Sing", n: 7, alt: ["Karaoke", "Singing"] }, { a: "Play games", n: 5, alt: ["Games"] } ] },
+  { q: "Name a famous London landmark", answers: [
+    { a: "Big Ben", n: 30, alt: ["Elizabeth Tower"] }, { a: "Buckingham Palace", n: 20, alt: ["Buckingham"] }, { a: "London Eye", n: 18 }, { a: "Tower Bridge", n: 12 },
+    { a: "Tower of London", n: 8 }, { a: "The Shard", n: 6, alt: ["Shard"] } ] },
+  { q: "Name something children take to school", answers: [
+    { a: "Bag", n: 30, alt: ["Backpack", "School bag", "Rucksack"] }, { a: "Lunch", n: 20, alt: ["Lunchbox", "Packed lunch"] },
+    { a: "Pencil case", n: 15, alt: ["Pens", "Pencils"] }, { a: "Books", n: 12, alt: ["Book"] }, { a: "Water bottle", n: 6, alt: ["Water"] }, { a: "Homework", n: 5 } ] },
+  { q: "Name a reason a baby might cry", answers: [
+    { a: "Hungry", n: 40, alt: ["Hunger", "Food", "Feed", "Milk"] }, { a: "Tired", n: 20, alt: ["Sleepy"] }, { a: "Dirty nappy", n: 15, alt: ["Nappy", "Wet nappy"] },
+    { a: "Teething", n: 10, alt: ["Teeth"] }, { a: "Wind", n: 6, alt: ["Burp"] }, { a: "Cold", n: 4 } ] },
+  { q: "Name something you'd see at a football match", answers: [
+    { a: "Players", n: 25, alt: ["Footballers"] }, { a: "Ball", n: 20, alt: ["Football"] }, { a: "Referee", n: 15, alt: ["Ref"] }, { a: "Fans", n: 15, alt: ["Crowd", "Supporters"] },
+    { a: "Goal", n: 10, alt: ["Goalposts", "Net", "Goals"] }, { a: "Pies", n: 4, alt: ["Pie", "Burger", "Food"] } ] },
+);
+
+QX.blankety.push(
+  "My dream holiday would be a week in ___.",
+  "The worst job in the world would be a professional ___.",
+  "Nobody in this family can resist a plate of ___.",
+  "Grandpa's secret talent is ___.",
+  "At midnight on New Year's Eve, I'll be ___.",
+  "If I could have any animal as a pet, I'd get a ___.",
+  "The most annoying sound in the world is ___.",
+  "Santa's favourite drink is ___.",
+  "The best thing to put on toast is ___.",
+  "My phone is full of photos of ___.",
+  "Christmas isn't Christmas without ___.",
+  "The worst thing to find in your sandwich is a ___.",
+  "I can't leave the house without my ___.",
+  "If I won a talent show, it would be for ___.",
+  "The rudest thing you can do at a family dinner is ___.",
+);
+
+QX.hangman.push(
+  "CHRISTMAS EVE", "SNOW ANGEL", "WOOLLY HAT", "ICICLE", "SLEIGH BELLS", "YULE LOG", "NATIVITY PLAY", "BOXING DAY SALES",
+  "CHRISTMAS CAROL", "STAR OF BETHLEHEM", "SNOWBALL FIGHT", "ROAST TURKEY", "CRANBERRY SAUCE", "BRANDY BUTTER", "EGGNOG",
+  "PARTY RICE", "AGEGE BREAD", "MOI MOI", "AKARA", "FRIED PLANTAIN",
+);
+
+QX.countries.push(
+  { name: "Turkey", flag: "🇹🇷", alt: ["Türkiye", "Turkiye"], facts: [
+    "Its biggest city sits on two continents.", "Its capital is not its biggest city.", "Tulips were grown here long before they became famous in the Netherlands.",
+    "Kebabs and baklava are among its famous foods.", "Its capital is Ankara." ] },
+  { name: "Thailand", flag: "🇹🇭", facts: [
+    "It is the only country in Southeast Asia never colonised by a European power.", "Its capital's full ceremonial name is one of the longest place names in the world.",
+    "Its currency is the baht.", "Pad thai comes from here.", "Its capital is Bangkok." ] },
+  { name: "Peru", flag: "🇵🇪", facts: [
+    "Lake Titicaca sits on its border.", "It grows more than 3,000 varieties of potato.", "Spanish and Quechua are both official languages here.",
+    "Machu Picchu is here.", "Its capital is Lima." ] },
+  { name: "Switzerland", flag: "🇨🇭", facts: [
+    "It has four national languages.", "It hasn't fought in an international war since 1815.", "The Red Cross was founded here.",
+    "It is famous for chocolate, cheese and watches.", "Its capital is Bern." ] },
+  { name: "Iceland", flag: "🇮🇸", facts: [
+    "It has no army.", "Almost all of its electricity comes from renewable sources like geothermal and hydro power.", "Its parliament, the Althing, is one of the oldest in the world.",
+    "The Northern Lights are often seen here.", "Its capital is Reykjavik." ] },
+  { name: "Senegal", flag: "🇸🇳", facts: [
+    "Its capital is on the most westerly point of mainland Africa.", "Gorée Island, a memorial to the slave trade, lies off its coast.",
+    "Its official language is French.", "Its football team is known as the Lions of Teranga.", "Its capital is Dakar." ] },
+  { name: "Cameroon", flag: "🇨🇲", facts: [
+    "It is often called 'Africa in miniature'.", "Its two official languages are English and French.", "Its highest mountain is an active volcano.",
+    "Its football team is known as the Indomitable Lions.", "Its capital is Yaoundé." ] },
+  { name: "Ireland", flag: "🇮🇪", alt: ["Republic of Ireland", "Eire"], facts: [
+    "No wild snakes live here.", "Halloween traditions grew out of its ancient festival of Samhain.", "Its national symbol is the harp.",
+    "St Patrick is its patron saint.", "Its capital is Dublin." ] },
+  { name: "Saudi Arabia", flag: "🇸🇦", alt: ["Saudi"], facts: [
+    "It has no permanent rivers.", "It is home to the two holiest cities in Islam.", "Its flag is green, with Arabic writing and a sword.",
+    "It is one of the world's biggest oil producers.", "Its capital is Riyadh." ] },
+  { name: "South Korea", flag: "🇰🇷", alt: ["Korea"], facts: [
+    "Its alphabet, Hangul, was invented in the 1400s.", "Samsung and Hyundai come from here.", "K-pop comes from here.",
+    "Kimchi is its most famous dish.", "Its capital is Seoul." ] },
+  { name: "Norway", flag: "🇳🇴", facts: [
+    "It has the world's longest road tunnel.", "Every year it gives London the Christmas tree in Trafalgar Square.", "It is famous for its fjords.",
+    "Its currency is the krone.", "Its capital is Oslo." ] },
+  { name: "New Zealand", flag: "🇳🇿", facts: [
+    "In 1893 it became the first country to give all women the vote.", "It has more sheep than people.", "The Lord of the Rings films were made here.",
+    "Its rugby team is the All Blacks.", "Its capital is Wellington." ] },
+);
+
+QX.currencies.push(...[
+  ["Dinar","DA","Algeria"],["Dinar","DT","Tunisia"],["Dinar","JD","Jordan"],["Shilling","USh","Uganda"],["Shilling","TSh","Tanzania"],
+  ["Franc","FRw","Rwanda"],["Dollar","A$","Australia"],["Dollar","NZ$","New Zealand"],["Dollar","J$","Jamaica"],["Dollar","S$","Singapore"],
+  ["Lek","L","Albania"],["Denar","ден","North Macedonia"],["Convertible mark","KM","Bosnia and Herzegovina"],["Somoni","SM","Tajikistan"],
+  ["Som","сом","Kyrgyzstan"],["Rupee","₨","Pakistan"],["Kina","K","Papua New Guinea"],["Vatu","VT","Vanuatu"],["Tala","T","Samoa"],
+  ["Gourde","G","Haiti"],["Balboa","B/.","Panama"],["Lempira","L","Honduras"],
+].map(([name, sym, country]) => ({ q: name + ' ' + sym, name, sym, a: country, also: [] })));
+// Anyone sharing a currency name (all the Dollars, Shillings, Dinars…) is never used as a wrong option for the others.
+(() => {
+  const base = (n) => n.toLowerCase().replace(/ sterling| \(renminbi\)/, '').split(' ').pop();
+  const groups = {};
+  QX.currencies.forEach((c) => { (groups[base(c.name)] = groups[base(c.name)] || []).push(c.a); });
+  QX.currencies.forEach((c) => { c.also = [...new Set([...(c.also || []), ...groups[base(c.name)].filter((x) => x !== c.a)])]; });
+})();
+
+QX.dialling.push(...[
+  ["+385","Croatia"],["+381","Serbia"],["+359","Bulgaria"],["+421","Slovakia"],["+386","Slovenia"],["+372","Estonia"],["+371","Latvia"],
+  ["+370","Lithuania"],["+352","Luxembourg"],["+356","Malta"],["+357","Cyprus"],["+375","Belarus"],["+995","Georgia"],["+374","Armenia"],
+  ["+994","Azerbaijan"],["+998","Uzbekistan"],["+976","Mongolia"],["+95","Myanmar"],["+855","Cambodia"],["+679","Fiji"],["+218","Libya"],
+  ["+249","Sudan"],["+252","Somalia"],["+244","Angola"],["+258","Mozambique"],["+264","Namibia"],["+267","Botswana"],["+261","Madagascar"],
+  ["+265","Malawi"],["+232","Sierra Leone"],["+231","Liberia"],["+220","Gambia"],["+223","Mali"],["+229","Benin"],["+228","Togo"],
+  ["+243","DR Congo"],["+593","Ecuador"],["+591","Bolivia"],["+598","Uruguay"],["+506","Costa Rica"],["+507","Panama"],["+509","Haiti"],
+  ["+968","Oman"],["+973","Bahrain"],["+1 246","Barbados"],["+1 868","Trinidad and Tobago"],
+].map(([code, country]) => ({ q: code, a: country, also: [] })));
+// Every "+1 xxx" country also uses +1, so none of them are wrong options for "+1".
+(() => { const us = QX.dialling.find((d) => d.q === '+1'); if (us) us.also = [...new Set([...us.also, ...QX.dialling.filter((d) => d.q.startsWith('+1 ')).map((d) => d.a)])]; })();
+
+QX.flags.push(...[
+  ["af","Afghanistan"],["al","Albania"],["am","Armenia"],["az","Azerbaijan"],["by","Belarus"],["bo","Bolivia"],["ba","Bosnia and Herzegovina"],
+  ["bt","Bhutan"],["kh","Cambodia"],["cy","Cyprus"],["ec","Ecuador"],["sv","El Salvador"],["ee","Estonia"],["fj","Fiji"],["ge","Georgia"],
+  ["gt","Guatemala"],["ht","Haiti"],["hn","Honduras"],["kz","Kazakhstan"],["kg","Kyrgyzstan"],["la","Laos"],["lv","Latvia"],["lt","Lithuania"],
+  ["lu","Luxembourg"],["mt","Malta"],["md","Moldova"],["mn","Mongolia"],["me","Montenegro"],["mm","Myanmar"],["ni","Nicaragua"],
+  ["mk","North Macedonia"],["om","Oman"],["pa","Panama"],["py","Paraguay"],["sk","Slovakia"],["si","Slovenia"],["sy","Syria"],["tj","Tajikistan"],
+  ["uy","Uruguay"],["uz","Uzbekistan"],["ye","Yemen"],["bh","Bahrain"],["bs","Bahamas"],["cr","Costa Rica"],["do","Dominican Republic"],
+  ["gy","Guyana"],["ml","Mali"],["ne","Niger"],["bf","Burkina Faso"],["bj","Benin"],["tg","Togo"],["mw","Malawi"],["er","Eritrea"],
+  ["ss","South Sudan"],["cf","Central African Republic"],["gn","Guinea"],["ga","Gabon"],["cg","Republic of the Congo"],["td","Chad"],["mr","Mauritania"],
+].map(([iso, country]) => ({ q: iso, iso, a: country })));
+
+QX.riddles.push(
+  { q: "What has a ring but no finger?", a: "A telephone", alt: ["Telephone", "Phone", "A phone"], hint: "You might answer it." },
+  { q: "What goes up and down but never moves?", a: "Stairs", alt: ["Staircase", "Steps", "The stairs"], hint: "Most houses have them." },
+  { q: "What can you hold in your right hand but never in your left hand?", a: "Your left hand", alt: ["Left hand", "Left elbow", "Your left elbow"], hint: "Think about your other side." },
+  { q: "What gets bigger the more you take away from it?", a: "A hole", alt: ["Hole"], hint: "Dig, dig, dig." },
+  { q: "What has bark but no bite?", a: "A tree", alt: ["Tree"], hint: "It grows in a forest." },
+  { q: "Poor people have it, rich people need it, and if you eat it you die. What is it?", a: "Nothing", alt: ["Nothing at all"], hint: "Think of zero." },
+  { q: "What runs all the way around a garden without moving?", a: "A fence", alt: ["Fence", "Wall", "Hedge"], hint: "It keeps things in, or out." },
+  { q: "What has one head, one foot and four legs?", a: "A bed", alt: ["Bed"], hint: "You sleep in it." },
+  { q: "What has a tongue but can't talk?", a: "A shoe", alt: ["Shoe", "Trainer", "Boot", "Shoes"], hint: "You wear it." },
+  { q: "What flies but has no wings?", a: "Time", alt: ["Time flies"], hint: "It goes quickly when you're having fun." },
+  { q: "What lets you look right through a wall?", a: "A window", alt: ["Window"], hint: "Open the curtains." },
+  { q: "What is yours, can be heard, but can't be seen or touched?", a: "Your voice", alt: ["Voice", "My voice"], hint: "Use it to sing." },
+  { q: "What has a spine but no bones?", a: "A book", alt: ["Book"], hint: "Read it." },
+  { q: "What is black when you buy it, red when you use it, and grey when you throw it away?", a: "Charcoal", alt: ["Coal"], hint: "Barbecue!" },
+  { q: "What starts with an E but often only contains one letter?", a: "An envelope", alt: ["Envelope"], hint: "You post it." },
+  { q: "What has 13 hearts but no other organs?", a: "A pack of cards", alt: ["Deck of cards", "Cards", "Pack of cards", "A deck of cards"], hint: "Shuffle it." },
+  { q: "I'm light as a feather, but even the strongest person can't hold me for long. What am I?", a: "Your breath", alt: ["Breath", "A breath"], hint: "Breathe in…" },
+  { q: "What kind of room has no doors or windows?", a: "A mushroom", alt: ["Mushroom"], hint: "It's a fungus." },
+  { q: "Where does today come before yesterday?", a: "In the dictionary", alt: ["Dictionary", "The dictionary", "A dictionary"], hint: "Alphabetical order." },
+  { q: "What can you serve but never eat?", a: "A tennis ball", alt: ["Tennis ball", "Ball", "Volleyball"], hint: "Wimbledon." },
+  { q: "What goes through towns and fields but never moves?", a: "A road", alt: ["Road", "Roads", "Motorway"], hint: "Cars drive on it." },
+  { q: "What's orange and sounds like a parrot?", a: "A carrot", alt: ["Carrot"], hint: "It rhymes!" },
+);
+
+QX.signs.push(...[
+  ["speed40","Maximum speed 40 mph"],["speed50","Maximum speed 50 mph"],["speed70","Maximum speed 70 mph"],["turnright","Turn right"],
+  ["eitherside","Pass either side"],["hump","Road hump (speed bump) ahead"],["gate","Level crossing with barrier or gate ahead"],
+  ["tunnel","Tunnel ahead"],["narrowsright","Road narrows on the right"],
+].map(([id, a]) => ({ q: id, a })));
+
+QX.medications.push(
+  { a: "Naproxen", hint: "Painkiller and anti-inflammatory" }, { a: "Tramadol", hint: "Strong painkiller" }, { a: "Doxycycline", hint: "Antibiotic" },
+  { a: "Clarithromycin", hint: "Antibiotic" }, { a: "Flucloxacillin", hint: "Antibiotic, often for skin infections" }, { a: "Trimethoprim", hint: "Antibiotic for urine infections" },
+  { a: "Bisoprolol", hint: "For the heart and blood pressure" }, { a: "Losartan", hint: "For high blood pressure" }, { a: "Clopidogrel", hint: "Helps stop blood clots" },
+  { a: "Apixaban", hint: "Blood thinner" }, { a: "Furosemide", hint: "A 'water tablet'" }, { a: "Gabapentin", hint: "For nerve pain" },
+  { a: "Amitriptyline", hint: "Used for nerve pain and depression" }, { a: "Mirtazapine", hint: "Antidepressant" }, { a: "Propranolol", hint: "Beta blocker, also used for anxiety symptoms" },
+  { a: "Montelukast", hint: "For asthma" }, { a: "Beclometasone", hint: "Brown 'preventer' asthma inhaler" }, { a: "Fexofenadine", hint: "Antihistamine for hay fever" },
+  { a: "Folic acid", hint: "Vitamin taken in early pregnancy" }, { a: "Ferrous sulphate", hint: "Iron tablets" }, { a: "Senna", hint: "Laxative" },
+  { a: "Lactulose", hint: "Laxative" }, { a: "Sumatriptan", hint: "For migraines" }, { a: "Melatonin", hint: "Helps with sleep" },
+  { a: "Voltarol", hint: "Brand: pain-relief gel" }, { a: "Anadin", hint: "Brand: painkiller" }, { a: "Night Nurse", hint: "Brand: night-time cold and flu remedy" },
+  { a: "Savlon", hint: "Brand: antiseptic cream" }, { a: "Sudocrem", hint: "Brand: nappy rash cream" }, { a: "Germolene", hint: "Brand: antiseptic cream" },
+);
+
+QX.bibleChars.push(
+  { name: "Jacob", alt: ["Israel"], facts: ["He was a twin and was born holding his brother's heel.", "He bought his brother's birthright for a bowl of stew.", "He dreamt of a ladder reaching up to heaven.", "He wrestled with God and was renamed Israel.", "His twelve sons became the twelve tribes of Israel."] },
+  { name: "Isaac", facts: ["His name means 'he laughs'.", "His wife was Rebekah.", "He was the father of Jacob and Esau.", "He was nearly sacrificed on Mount Moriah.", "He was the son Abraham and Sarah had in old age."] },
+  { name: "Sarah", alt: ["Sarai"], facts: ["God changed her name from Sarai.", "She laughed when she heard she would have a baby.", "She gave birth when she was ninety.", "Her servant was Hagar.", "She was Abraham's wife."] },
+  { name: "Elisha", facts: ["He was ploughing with twelve yoke of oxen when he was called.", "He asked for a double portion of his master's spirit.", "He made an iron axe head float.", "He healed Naaman of leprosy.", "He was the prophet who followed Elijah."] },
+  { name: "Gideon", facts: ["An angel found him threshing wheat in a winepress.", "He tested God with a fleece.", "God cut his army down to 300 men.", "He defeated the Midianites with trumpets, jars and torches.", "He was a judge of Israel called a 'mighty man of valour'."] },
+  { name: "Deborah", facts: ["She held court under a palm tree.", "She sent Barak to fight Sisera's army.", "She sang a famous victory song in Judges 5.", "She was a prophetess.", "She was the only female judge of Israel named in the Book of Judges."] },
+  { name: "Nehemiah", facts: ["He was cupbearer to King Artaxerxes.", "He wept when he heard that Jerusalem's walls were broken down.", "He asked the king for permission to go and rebuild.", "His builders worked with a tool in one hand and a weapon in the other.", "He rebuilt the walls of Jerusalem in 52 days."] },
+  { name: "Mary Magdalene", alt: ["Mary"], facts: ["Jesus drove seven demons out of her.", "She helped support Jesus' ministry.", "She stood near the cross at the crucifixion.", "She mistook the risen Jesus for the gardener.", "She was the first to see Jesus after he rose from the dead."] },
+  { name: "Martha", facts: ["She lived in Bethany.", "Her brother was Lazarus.", "She was busy serving while her sister sat listening to Jesus.", "She complained that her sister wasn't helping.", "Her sister was Mary."] },
+  { name: "Abel", facts: ["He kept sheep.", "He offered the firstborn of his flock to God.", "God accepted his offering.", "He was the second son of Adam and Eve.", "He was killed by his brother Cain."] },
+  { name: "Cain", facts: ["He was a farmer who worked the ground.", "God was not pleased with his offering.", "God put a mark on him.", "He was the firstborn son of Adam and Eve.", "He killed his brother Abel."] },
+  { name: "Nicodemus", facts: ["He was a Pharisee and a ruler of the Jews.", "He came to see Jesus at night.", "Jesus told him he must be born again.", "He helped bury Jesus, bringing myrrh and aloes.", "He asked, \"How can a man be born when he is old?\""] },
+  { name: "Pontius Pilate", alt: ["Pilate"], facts: ["He was the Roman governor of Judea.", "His wife warned him about a dream she had.", "He asked, \"What is truth?\"", "He offered the crowd the choice of Jesus or Barabbas.", "He washed his hands in front of the crowd."] },
+);
+
+QX.bibleQuotes.push(...[
+  ["I will not let thee go, except thou bless me", "Jacob", "Genesis 32:26"],
+  ["Let us make man in our image", "God", "Genesis 1:26"],
+  ["Where is the lamb for a burnt offering?", "Isaac", "Genesis 22:7"],
+  ["Who am I, that I should go unto Pharaoh?", "Moses", "Exodus 3:11"],
+  ["Let me die with the Philistines", "Samson", "Judges 16:30"],
+  ["Thy people shall be my people, and thy God my God", "Ruth", "Ruth 1:16"],
+  ["Call me not Naomi, call me Mara", "Naomi", "Ruth 1:20"],
+  ["Behold, to obey is better than sacrifice", "Samuel", "1 Samuel 15:22"],
+  ["Is there not a cause?", "David", "1 Samuel 17:29"],
+  ["O my son Absalom, my son, my son Absalom!", "David", "2 Samuel 18:33"],
+  ["Give therefore thy servant an understanding heart", "Solomon", "1 Kings 3:9"],
+  ["The LORD gave, and the LORD hath taken away", "Job", "Job 1:21"],
+  ["Woe is me! for I am undone", "Isaiah", "Isaiah 6:5"],
+  ["Whom shall I send, and who will go for us?", "God", "Isaiah 6:8"],
+  ["Give me here John Baptist's head in a charger", "Herodias's daughter", "Matthew 14:8"],
+  ["Thou shalt love thy neighbour as thyself", "Jesus", "Matthew 22:39"],
+  ["I know not the man", "Peter", "Matthew 26:72"],
+  ["His blood be on us, and on our children", "The crowd", "Matthew 27:25"],
+  ["Truly this was the Son of God", "The Roman centurion", "Matthew 27:54"],
+  ["Lord, I believe; help thou mine unbelief", "A desperate father", "Mark 9:24"],
+  ["Who touched me?", "Jesus", "Luke 8:45"],
+  ["Father, forgive them; for they know not what they do", "Jesus", "Luke 23:34"],
+  ["Lord, to whom shall we go? thou hast the words of eternal life", "Peter", "John 6:68"],
+  ["It is finished", "Jesus", "John 19:30"],
+  ["Saul, Saul, why persecutest thou me?", "Jesus", "Acts 9:4"],
+  ["Lord, what wilt thou have me to do?", "Paul", "Acts 9:6"],
+].map(([q, a, ref]) => ({ q, a, ref })));

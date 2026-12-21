@@ -459,7 +459,7 @@ const GAME_LIST = [
   { id: 'tictactoe', name: 'Tic-Tac-Toe', ico: '⭕', desc: 'Noughts and crosses', c1: '#1E2761',
     how: ['Two players (or teams) go head to head. Tap a square on your phone to place your X or O.', 'Each match is 3 games, swapping who goes first. 20 seconds per move.', 'Win the most games to win the match (200). Winner stays on. Everyone gets a match.'] },
   { id: 'checkers', name: 'Checkers', ico: '⚫', desc: 'Draughts, head to head', c1: '#0F1A33',
-    how: ['Two players (or teams) play English draughts. Tap a piece on your phone, then tap where it goes.', 'Captures are compulsory, and you keep jumping if you can. Reach the far side to get a king. 60 seconds per move.', 'Take all their pieces or leave them with no moves to win (200). Winner stays on.'] },
+    how: ['Two players (or teams) play English draughts. Tap a piece on your phone, then tap where it goes.', 'Captures are compulsory, and you keep jumping if you can. Reach the far side to get a king. 20 seconds per move.', 'Take all their pieces or leave them with no moves to win (200). Winner stays on.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
@@ -1735,7 +1735,7 @@ async function ckMatch(S, m, M) {
         }
         return { screen: 'board', title: sel ? 'Now tap where to move' : cont ? 'Keep jumping!' : 'Your turn: tap a piece', cols: 8, cells, msg: `You are ● ${CK_NAMES[turn]}${legal.size && [...legal.values()][0][0].cap ? ' · you must capture' : ''}` };
       };
-      let mv = await boardTurn(side, 60, view, (i, sel) => {
+      let mv = await boardTurn(side, 20, view, (i, sel) => {
         const k = Math.floor(i / 8) + ',' + (i % 8);
         if (legal.has(k)) { const ms = legal.get(k); return ms.length === 1 && cont ? { done: { from: k, mv: ms[0] } } : { sel: k }; }
         if (sel) { const mvv = (legal.get(sel) || []).find((x) => x.to.join(',') === k); if (mvv) return { done: { from: sel, mv: mvv } }; }

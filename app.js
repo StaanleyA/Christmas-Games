@@ -480,7 +480,7 @@ const GAME_LIST = [
   { id: 'bible', name: 'Guess the Bible Character', ico: '📖', desc: '5 clues, 1 person', c1: '#1E2761',
     how: ['Five clues about a Bible character appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'biblequote', name: 'Who Said It? (Bible)', ico: '🗣️', desc: 'Famous Bible quotes', c1: '#3A4250',
-    how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+    how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', 'After each answer you get a few lines on the story behind it. 10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'superhero', name: 'Guess the Superhero', ico: '🦸', desc: 'Marvel, DC or both', c1: '#2E4C8C',
     how: ['First pick Marvel, DC or Combined.', 'Five clues about a hero or villain appear one at a time, hardest first. Type a guess whenever you like, as often as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
@@ -1817,7 +1817,7 @@ GAMES.superhero = async function () {
 
 /* ---------------- WHO SAID IT? (Bible edition) ---------------- */
 GAMES.biblequote = () => guessQuiz({
-  key: 'biblequote', items: window.QUESTIONS.bibleQuotes, ask: 'Who said it?', secs: 25,
+  key: 'biblequote', items: window.QUESTIONS.bibleQuotes, ask: 'Who said it?', secs: 25, after: 10, context: (it) => it.ctx,
   label: (it) => `“${it.q}”`,
   prompt: (it) => `<div class="quote">“${esc(it.q)}”<small>${esc(it.ref)} (KJV)</small></div>`,
 });
@@ -1887,7 +1887,7 @@ GAMES.mastermind = async function () {
 };
 
 /* ---------------- GUESS THE ... (shared 4-option quiz engine) ---------------- */
-async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label }) {
+async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, context, after = 5 }) {
   const qs = freshPick(key, items, n);
   const allAnswers = [...new Set(items.map((x) => x.a))];
   for (let i = 0; i < qs.length; i++) {
@@ -1900,7 +1900,7 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label }) 
       <div class="subtitle" style="margin:0">Question ${i + 1} of ${qs.length} · ${esc(ask)}</div>
       <div class="gprompt pop">${prompt(it)}</div>
       <div class="opts" style="width:min(100%,52em)">${opts.map((t, k) => `<div class="opt" id="opt${k}"><span class="L">${'ABCD'[k]}:</span> ${esc(t)}<span class="who"></span></div>`).join('')}</div>
-      <div style="width:min(70vw,52em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+      <div style="width:min(70vw,52em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div><div class="ctx" id="ctx"></div></div>`;
     lockedChips(elig, null);
     setView(() => ({ screen: 'wait', title: `Question ${i + 1}`, msg: 'Look at the TV…' }));
     await sleep(1500);
@@ -1922,8 +1922,10 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label }) 
     logQ((label ? label(it) : it.q), opts[correct], elig, (pid) => { const x = answers.get(pid); return { ok: !!x && !x.pass && x.value === correct, pass: !!(x && x.pass), yours: !x ? 'No answer' : x.pass ? 'Passed' : opts[x.value] }; });
     if (winners.length) SFX.good(); else SFX.bad();
     banner(winners.length ? `<span class="g">✅ ${winners.map(pname).join(', ')}</span>` : '<span class="r">Nobody got that one!</span>');
-    setView((p) => { const r = res[p.pid]; return !r ? { screen: 'wait', title: '⏱️ Too slow!', msg: `It was ${it.a}` } : r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: it.a } : { screen: 'wait', title: '❌ Wrong', msg: `It was ${it.a}` }; });
-    await autoNext(i < qs.length - 1 ? 'Next question ▶' : 'See results ▶');
+    const cx = context ? context(it) : '';
+    if (cx) { const cd = $('.cd'); if (cd) cd.classList.add('revealed'); const el = $('#ctx'); if (el) { el.textContent = cx; el.classList.add('pop'); } $('#locked').innerHTML = ''; }
+    setView((p) => { const r = res[p.pid]; const m2 = cx ? ' · ' + cx : ''; return !r ? { screen: 'wait', title: '⏱️ Too slow!', msg: `It was ${it.a}${m2}` } : r.ok ? { screen: 'wait', title: `✅ Correct! +${r.pts}`, msg: cx || it.a } : { screen: 'wait', title: '❌ Wrong', msg: `It was ${it.a}${m2}` }; });
+    await autoNext(i < qs.length - 1 ? 'Next question ▶' : 'See results ▶', after);
   }
 }
 GAMES.postcode = () => guessQuiz({

@@ -1738,7 +1738,7 @@ GAMES.country = async function () {
   for (let n = 0; n < cs.length; n++) {
     const c = cs[n], names = [c.name, ...(c.alt || [])];
     let shown = 0;
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Country ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
       <div class="facts" id="facts">${c.facts.map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -1748,10 +1748,10 @@ GAMES.country = async function () {
     const allDone = () => connectedPids().every((pid) => solved.has(pid));
     H.viewFn = (p) => (solved.has(p.pid)
       ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid).pts}`, msg: 'Keep it secret… waiting for the others' }
-      : { screen: 'text', title: 'Which country is it?', msg: lastMsg[p.pid] || 'Watch the facts on the TV. Guess as many times as you like.', n: wrongN[p.pid] || 0, maxLen: 30, placeholder: 'Country name' });
+      : { screen: 'text', title: 'Which country is it?', msg: lastMsg[p.pid] || 'Watch the facts on the TV. Guess as many times as you like.', n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder: 'Country name' });
     const onGuess = (p, d) => {
       if (d.kind !== 'answer' || solved.has(p.pid) || !shown) return;
-      const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+      const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
       lastT[p.pid] = now;
       const g = String(d.value || '').trim();
       if (g && fuzzyMatch(g, names)) { const pts = PTS[shown - 1]; solved.set(p.pid, { pts, fact: shown }); awardEach(p.pid, pts); SFX.lock(); }
@@ -1909,7 +1909,7 @@ GAMES.riddler = async function () {
   const SECS = 60, HINT_AT = 30;
   for (let n = 0; n < rs.length; n++) {
     const r = rs[n], names = [r.a, ...(r.alt || [])];
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, myHint = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, myHint = {}, tick = {};
     const HINT_COST = 30;
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Riddle ${n + 1} of ${rs.length} · guess as often as you like. Faster = more points</div>
       <div class="riddle pop">🎩 ${esc(r.q)}</div><div class="rhint" id="rhint"></div>
@@ -1921,7 +1921,7 @@ GAMES.riddler = async function () {
     let hintShown = false;
     H.viewFn = (p) => (solved.has(p.pid)
       ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
-      : { screen: 'text', title: '🎩 What am I?', msg: lastMsg[p.pid] || r.q, n: wrongN[p.pid] || 0, maxLen: 40, placeholder: 'Your answer',
+      : { screen: 'text', title: '🎩 What am I?', msg: lastMsg[p.pid] || r.q, n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 40, placeholder: 'Your answer',
           hint: (hintShown || myHint[p.pid]) && r.hint ? r.hint : null,
           hintBtn: !hintShown && !myHint[p.pid] && r.hint ? `💡 Get a hint (−${HINT_COST} pts)` : null });
     chips(); refreshPhones();
@@ -1930,7 +1930,7 @@ GAMES.riddler = async function () {
         if (solved.has(p.pid)) return;
         if (d.kind === 'hint') { if (!myHint[p.pid] && !hintShown && r.hint) { myHint[p.pid] = true; SFX.reveal(); chips(); } sendView(p); return; }
         if (d.kind !== 'answer') return;
-        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
         lastT[p.pid] = now;
         const g = String(d.value || '').trim();
         if (g && fuzzyMatch(g, names)) { const pts = Math.max(10, ptsNow() - (myHint[p.pid] ? HINT_COST : 0)); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
@@ -2008,7 +2008,7 @@ GAMES.medication = async function () {
     const shown = new Set([letterIdx[0]]);
     shuffle(letterIdx.slice(1)).slice(0, Math.floor((letterIdx.length - 1) * 0.35)).forEach((i) => shown.add(i));
     const startHidden = letterIdx.length - shown.size;
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Medicine ${n + 1} of ${ms.length} · a letter is revealed every ${STEP} seconds. Guess early for more points</div>
       <div class="medword" id="mw"></div><div class="subtitle" id="mhint">${esc(med.hint || '')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -2020,17 +2020,16 @@ GAMES.medication = async function () {
     const allDone = () => connectedPids().every((pid) => solved.has(pid));
     H.viewFn = (p) => (solved.has(p.pid)
       ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
-      : { screen: 'text', title: '💊 Which medicine is it?', msg: lastMsg[p.pid] || pattern().split('').join(' '), n: wrongN[p.pid] || 0, maxLen: 30, placeholder: 'Medicine name' });
+      : { screen: 'text', title: '💊 Which medicine is it?', live: pattern().split('').join(' '), msg: lastMsg[p.pid] || (med.hint ? 'Hint: ' + med.hint : ''), n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder: 'Medicine name' });
     draw(false); chips(); refreshPhones();
     await pend((done) => {
       H.inputHandler = (p, d) => {
         if (solved.has(p.pid)) return;
-        if (d.kind === 'hint') { if (!myHint[p.pid] && !hintShown && r.hint) { myHint[p.pid] = true; SFX.reveal(); chips(); } sendView(p); return; }
         if (d.kind !== 'answer') return;
-        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1500) { sendView(p); return; }
+        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
         lastT[p.pid] = now;
         const g = String(d.value || '').trim();
-        if (g && fuzzyMatch(g, names)) { const pts = Math.max(10, ptsNow() - (myHint[p.pid] ? HINT_COST : 0)); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
+        if (g && fuzzyMatch(g, names)) { const pts = ptsNow(); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
         else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
         chips(); sendView(p);
         if (allDone()) done();
@@ -2039,7 +2038,7 @@ GAMES.medication = async function () {
       H.onControl = () => done();
       const iv = setInterval(() => {
         const left = letterIdx.filter((i) => !shown.has(i));
-        if (left.length > 1) { shown.add(left[rand(left.length)]); draw(false); SFX.reveal(); for (const p of H.players.values()) if (!solved.has(p.pid) && !lastMsg[p.pid]) sendView(p); }
+        if (left.length > 1) { shown.add(left[rand(left.length)]); draw(false); SFX.reveal(); for (const p of H.players.values()) if (!solved.has(p.pid)) sendView(p); }
       }, STEP * 1000);
       const stop = runTimer(SECS, done);
       return () => { clearInterval(iv); stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
@@ -2146,8 +2145,11 @@ function onPlayerData(d) {
   head.style.setProperty('--side', h.sideColor || 'transparent');
   head.innerHTML = `<span class="av" style="background:${esc(h.color)}">${esc(initials(h.name))}</span>
     <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><div class="sc">${h.rank ? `<span class="rk">${h.tied ? '=' : ''}${esc(ordinal(h.rank))}<small> of ${Number(h.of)}</small></span>` : ''}${Number(h.score) || 0} pts</div>`;
-  const key = JSON.stringify(d.v);
-  if (key !== P.lastMain) { P.lastMain = key; drawMain(d.v || {}); }
+    const vv = d.v || {};
+  const key2 = JSON.stringify({ ...vv, live: undefined });
+  P.lastView = vv;
+  if (key2 !== P.lastMain) { P.lastMain = key2; drawMain(vv); }
+  else if (vv.live !== undefined) { const lv = $('#plive'); if (lv) lv.textContent = vv.live; }
   const ctl = $('#phCtl');
   ctl.classList.toggle('many', !!(d.ctl && d.ctl.length > 4));
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
@@ -2191,14 +2193,19 @@ function drawMain(v) {
   } else if (v.screen === 'text') {
     const prev = $('#tin'), keep = prev && P.lastTextTitle === v.title && !String(v.msg || '').startsWith('❌') ? prev.value : '';
     P.lastTextTitle = v.title;
-    m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}${v.hint ? `<p class="phint">💡 ${esc(v.hint)}</p>` : ''}
+    m.innerHTML = `<h2>${esc(v.title)}</h2>${v.live !== undefined ? `<div class="plive" id="plive">${esc(v.live)}</div>` : ''}${v.msg ? `<p>${esc(v.msg)}</p>` : ''}${v.hint ? `<p class="phint">💡 ${esc(v.hint)}</p>` : ''}
       ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}
       <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" ${v.numeric ? 'inputmode="decimal"' : ''} autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
       <button class="btn green" id="tgo" style="font-size:1.3em;padding:.7em">Submit</button>
       ${v.hintBtn ? `<button class="btn ghost" id="thint">${esc(v.hintBtn)}</button>` : ''}`;
     const inp = $('#tin');
     if (keep) inp.value = keep;
-    const go = () => { const val = v.upper ? inp.value.toUpperCase() : inp.value; sendInput({ kind: 'answer', value: val.trim() }); localLocked('Sent ✓'); };
+    const go = () => {
+      const val = (v.upper ? inp.value.toUpperCase() : inp.value).trim();
+      sendInput({ kind: 'answer', value: val }); localLocked('Sent ✓');
+      const at = P.lastMain;
+      setTimeout(() => { if (P.lastMain === at && P.lastView && !$('#tin')) { const lv = P.lastView; P.lastTextTitle = null; drawMain(lv); const i2 = $('#tin'); if (i2) i2.value = val; } }, 3000);
+    };
     $('#tgo').onclick = go;
     inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     const hb = $('#thint'); if (hb) hb.onclick = () => { hb.disabled = true; sendInput({ kind: 'hint' }); };

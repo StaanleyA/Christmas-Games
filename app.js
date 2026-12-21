@@ -481,6 +481,8 @@ const GAME_LIST = [
     how: ['Five clues about a Bible character appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'biblequote', name: 'Who Said It? (Bible)', ico: '🗣️', desc: 'Famous Bible quotes', c1: '#3A4250',
     how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'superhero', name: 'Guess the Superhero', ico: '🦸', desc: 'Marvel, DC or both', c1: '#2E4C8C',
+    how: ['First pick Marvel, DC or Combined.', 'Five clues about a hero or villain appear one at a time, hardest first. Type a guess whenever you like, as often as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
     how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
@@ -1797,6 +1799,21 @@ GAMES.bible = () => clueGame({
   logLabel: (c) => `Bible character: “${c.facts[0]}”`,
   reveal: (c) => `📖 It's <span class="y">${esc(c.name)}</span>!`,
 });
+
+/* ---------------- GUESS THE SUPERHERO (Marvel / DC / Combined) ---------------- */
+GAMES.superhero = async function () {
+  stage.innerHTML = `<div class="center"><div style="font-size:5em" class="pop">🦸</div><div class="title">Pick your universe</div>
+    <div class="subtitle">Host or captain: choose Marvel, DC or Combined</div></div>`;
+  setView(() => ({ screen: 'wait', title: '🦸 Marvel or DC?', msg: 'The captain is choosing…' }));
+  const mode = await waitControl([{ id: 'marvel', label: '🔴 Marvel' }, { id: 'dc', label: '🔵 DC' }, { id: 'both', label: '⚡ Combined' }]);
+  const items = window.QUESTIONS.heroes.filter((h) => mode === 'both' || h.u === mode);
+  const uni = { marvel: 'Marvel', dc: 'DC' };
+  await clueGame({
+    key: 'hero-' + mode, items, noun: 'Character', unit: 'clue', question: `Who is this ${mode === 'both' ? 'Marvel or DC' : uni[mode]} character?`, placeholder: 'Hero or villain',
+    logLabel: (c) => `${uni[c.u]}: “${c.facts[0]}”`,
+    reveal: (c) => `🦸 It's <span class="y">${esc(c.name)}</span>! <span style="color:var(--muted)">(${uni[c.u]})</span>`,
+  });
+};
 
 /* ---------------- WHO SAID IT? (Bible edition) ---------------- */
 GAMES.biblequote = () => guessQuiz({

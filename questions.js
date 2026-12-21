@@ -1394,3 +1394,27 @@ QX.bibleQuotes.push(...[
   ["Saul, Saul, why persecutest thou me?", "Jesus", "Acts 9:4"],
   ["Lord, what wilt thou have me to do?", "Paul", "Acts 9:6"],
 ].map(([q, a, ref]) => ({ q, a, ref })));
+
+// GUESS THE AIRPORT: IATA three-letter codes.
+QX.airports = [
+  ["LHR","London Heathrow"],["LGW","London Gatwick"],["STN","London Stansted"],["LTN","London Luton"],["LCY","London City"],["SEN","London Southend"],
+  ["MAN","Manchester"],["BHX","Birmingham"],["EDI","Edinburgh"],["GLA","Glasgow"],["BRS","Bristol"],["LPL","Liverpool John Lennon"],["NCL","Newcastle"],
+  ["EMA","East Midlands"],["LBA","Leeds Bradford"],["BFS","Belfast International"],["BHD","Belfast City"],["ABZ","Aberdeen"],["CWL","Cardiff"],
+  ["SOU","Southampton"],["EXT","Exeter"],["NWI","Norwich"],["INV","Inverness"],
+  ["JFK","New York JFK"],["LGA","New York LaGuardia"],["EWR","Newark Liberty"],["LAX","Los Angeles"],["SFO","San Francisco"],["ORD","Chicago O'Hare"],
+  ["ATL","Atlanta"],["MIA","Miami"],["MCO","Orlando"],["DFW","Dallas/Fort Worth"],["IAH","Houston George Bush"],["SEA","Seattle-Tacoma"],["LAS","Las Vegas"],
+  ["BOS","Boston Logan"],["IAD","Washington Dulles"],["YYZ","Toronto Pearson"],["YVR","Vancouver"],
+  ["CDG","Paris Charles de Gaulle"],["ORY","Paris Orly"],["AMS","Amsterdam Schiphol"],["FRA","Frankfurt"],["MUC","Munich"],["BER","Berlin Brandenburg"],
+  ["MAD","Madrid Barajas"],["BCN","Barcelona"],["FCO","Rome Fiumicino"],["MXP","Milan Malpensa"],["LIS","Lisbon"],["DUB","Dublin"],["ZRH","Zurich"],
+  ["GVA","Geneva"],["VIE","Vienna"],["CPH","Copenhagen"],["ARN","Stockholm Arlanda"],["OSL","Oslo"],["HEL","Helsinki"],["ATH","Athens"],["IST","Istanbul"],
+  ["WAW","Warsaw Chopin"],["PRG","Prague"],["BUD","Budapest"],["KRK","Kraków"],["AGP","Málaga"],["ALC","Alicante"],["PMI","Palma de Mallorca"],
+  ["TFS","Tenerife South"],["FAO","Faro"],
+  ["DXB","Dubai"],["DOH","Doha Hamad"],["AUH","Abu Dhabi"],["JED","Jeddah"],["CAI","Cairo"],
+  ["LOS","Lagos Murtala Muhammed"],["ABV","Abuja Nnamdi Azikiwe"],["PHC","Port Harcourt"],["KAN","Kano"],["ACC","Accra Kotoka"],["NBO","Nairobi Jomo Kenyatta"],
+  ["JNB","Johannesburg O. R. Tambo"],["CPT","Cape Town"],["ADD","Addis Ababa Bole"],["CMN","Casablanca Mohammed V"],["DSS","Dakar Blaise Diagne"],
+  ["HND","Tokyo Haneda"],["NRT","Tokyo Narita"],["ICN","Seoul Incheon"],["PEK","Beijing Capital"],["PVG","Shanghai Pudong"],["HKG","Hong Kong"],
+  ["SIN","Singapore Changi"],["BKK","Bangkok Suvarnabhumi"],["KUL","Kuala Lumpur"],["DEL","Delhi Indira Gandhi"],["BOM","Mumbai"],
+  ["SYD","Sydney"],["MEL","Melbourne"],["AKL","Auckland"],
+  ["GRU","São Paulo Guarulhos"],["GIG","Rio de Janeiro Galeão"],["EZE","Buenos Aires Ezeiza"],["MEX","Mexico City"],["CUN","Cancún"],
+  ["KIN","Kingston, Jamaica"],["MBJ","Montego Bay"],["BGI","Barbados"],["POS","Port of Spain, Trinidad"],
+].map(([code, name]) => ({ q: code, a: name }));

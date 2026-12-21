@@ -484,7 +484,9 @@ const GAME_LIST = [
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
     how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
-    how: ['A UK medicine name appears with some letters missing, like P A R _ C _ T _ M O L.', 'Type your guess on your phone, as many times as you like. Another letter is revealed every 7 seconds.', 'The fewer letters showing when you get it, the more points (100 down to 20).'] },
+    how: ['A UK medicine name appears with some letters missing, like P A R _ C _ T _ M O L.', 'Type your guess on your phone, as many times as you like. Another letter is revealed every 7 seconds.', 'The fewer letters showing when you get it, the more points (100 down to 20). Stuck? Tap Skip to sit that one out.'] },
+  { id: 'airport', name: 'Guess the Airport', ico: '✈️', desc: '3-letter airport codes', c1: '#2E4C8C',
+    how: ['A three-letter airport code appears on the TV, like LHR or LOS.', 'Pick the airport it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'flag', name: 'Guess the Flag', ico: '🏳️', desc: 'Flag → country', c1: '#3A4250',
     how: ['A country flag appears on the TV.', 'Pick the country from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },];
 
@@ -1919,6 +1921,11 @@ GAMES.dialling = () => guessQuiz({
   key: 'dialling', items: window.QUESTIONS.dialling, ask: 'Which country has this dialling code?', label: (it) => `Dialling code ${it.q}`,
   prompt: (it) => `<div class="dial">📞 <b>${esc(it.q)}</b></div>`,
 });
+GAMES.airport = () => guessQuiz({
+  key: 'airport', items: window.QUESTIONS.airports, ask: 'Which airport has this code?',
+  label: (it) => `Airport code ${it.q}`,
+  prompt: (it) => `<div class="bpass"><span class="bp1">✈ BOARDING PASS</span><span class="bpcode">${esc(it.q)}</span><span class="bp1">DESTINATION ???</span></div>`,
+});
 GAMES.flag = () => guessQuiz({
   key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?', label: (it) => 'Flag ' + String.fromCodePoint(...it.iso.toUpperCase().split('').map((c) => 127397 + c.charCodeAt(0))),
   prompt: (it) => `<img class="flagimg" src="https://flagcdn.com/w640/${esc(it.iso)}.png" alt="Flag" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'flagemoji',textContent:String.fromCodePoint(...'${esc(it.iso)}'.toUpperCase().split('').map(c=>127397+c.charCodeAt(0)))}))">`,
@@ -2038,7 +2045,7 @@ GAMES.medication = async function () {
     const shown = new Set([letterIdx[0]]);
     shuffle(letterIdx.slice(1)).slice(0, Math.floor((letterIdx.length - 1) * 0.35)).forEach((i) => shown.add(i));
     const startHidden = letterIdx.length - shown.size;
-    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {}, skipped = new Set();
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Medicine ${n + 1} of ${ms.length} · a letter is revealed every ${STEP} seconds. Guess early for more points</div>
       <div class="medword" id="mw"></div><div class="subtitle" id="mhint">${esc(med.hint || '')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -2046,15 +2053,17 @@ GAMES.medication = async function () {
     const draw = (final) => { $('#mw').innerHTML = word.split('').map((c, i) => (!/[A-Z]/.test(c) ? `<span class="gap"></span>` : `<span class="ml ${shown.has(i) || final ? 'on' : ''}">${shown.has(i) || final ? c : ''}</span>`)).join(''); };
     const hiddenNow = () => letterIdx.filter((i) => !shown.has(i)).length;
     const ptsNow = () => Math.round(20 + 80 * hiddenNow() / Math.max(1, startHidden));
-    const chips = () => { $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ' ✓' : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join(''); };
-    const allDone = () => connectedPids().every((pid) => solved.has(pid));
+    const chips = () => { $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ' ✓' : skipped.has(pid) ? ' ⏭' : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join(''); };
+    const allDone = () => connectedPids().every((pid) => solved.has(pid) || skipped.has(pid));
     H.viewFn = (p) => (solved.has(p.pid)
       ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
-      : { screen: 'text', title: '💊 Which medicine is it?', live: pattern().split('').join(' '), msg: lastMsg[p.pid] || (med.hint ? 'Hint: ' + med.hint : ''), n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder: 'Medicine name' });
+      : skipped.has(p.pid) ? { screen: 'wait', title: '⏭ Skipped', msg: 'Waiting for the others…' }
+      : { screen: 'text', title: '💊 Which medicine is it?', live: pattern().split('').join(' '), msg: lastMsg[p.pid] || (med.hint ? 'Hint: ' + med.hint : ''), n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 30, placeholder: 'Medicine name', skipBtn: '⏭ Skip this one' });
     draw(false); chips(); refreshPhones();
     await pend((done) => {
       H.inputHandler = (p, d) => {
-        if (solved.has(p.pid)) return;
+        if (solved.has(p.pid) || skipped.has(p.pid)) return;
+        if (d.kind === 'skip') { skipped.add(p.pid); chips(); sendView(p); if (allDone()) done(); return; }
         if (d.kind !== 'answer') return;
         const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
         lastT[p.pid] = now;
@@ -2068,13 +2077,13 @@ GAMES.medication = async function () {
       H.onControl = () => done();
       const iv = setInterval(() => {
         const left = letterIdx.filter((i) => !shown.has(i));
-        if (left.length > 1) { shown.add(left[rand(left.length)]); draw(false); SFX.reveal(); for (const p of H.players.values()) if (!solved.has(p.pid)) sendView(p); }
+        if (left.length > 1) { shown.add(left[rand(left.length)]); draw(false); SFX.reveal(); for (const p of H.players.values()) if (!solved.has(p.pid) && !skipped.has(p.pid)) sendView(p); }
       }, STEP * 1000);
       const stop = runTimer(SECS, done);
       return () => { clearInterval(iv); stop(); H.inputHandler = null; H.onControl = null; setControls([]); };
     });
     draw(true);
-    logQ(`💊 ${pattern()}`, med.a, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
+    logQ(`💊 ${pattern()}`, med.a, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: skipped.has(pid) ? 'Skipped' : (lastG[pid] || 'No answer') }));
     SFX.good();
     banner(`It's <span class="y">${esc(med.a)}</span>!${solved.size ? ` &nbsp; <span class="g">✅ ${[...solved.keys()].map(pname).join(', ')}</span>` : ''}`);
     setView((p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ ${med.a}! +${solved.get(p.pid)}`, msg: '' } : { screen: 'wait', title: `It was: ${med.a}`, msg: 'No points this time' }));
@@ -2227,7 +2236,7 @@ function drawMain(v) {
       ${v.letters ? `<div class="phletters">${v.letters.map((l) => `<span>${esc(l)}</span>`).join('')}</div>` : ''}
       <input class="field" id="tin" maxlength="${Number(v.maxLen) || 40}" placeholder="${esc(v.placeholder)}" ${v.numeric ? 'inputmode="decimal"' : ''} autocomplete="off" autocorrect="off" autocapitalize="${v.upper ? 'characters' : 'off'}" spellcheck="false" ${v.upper ? 'style="text-transform:uppercase"' : ''}>
       <button class="btn green" id="tgo" style="font-size:1.3em;padding:.7em">Submit</button>
-      ${v.hintBtn ? `<button class="btn ghost" id="thint">${esc(v.hintBtn)}</button>` : ''}`;
+      ${v.hintBtn ? `<button class="btn ghost" id="thint">${esc(v.hintBtn)}</button>` : ''}${v.skipBtn ? `<button class="btn ghost" id="tskip">${esc(v.skipBtn)}</button>` : ''}`;
     const inp = $('#tin');
     if (keep) inp.value = keep;
     const go = () => {
@@ -2239,6 +2248,7 @@ function drawMain(v) {
     $('#tgo').onclick = go;
     inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     const hb = $('#thint'); if (hb) hb.onclick = () => { hb.disabled = true; sendInput({ kind: 'hint' }); };
+    const sb = $('#tskip'); if (sb) sb.onclick = () => { sendInput({ kind: 'skip' }); localLocked('⏭ Skipped'); };
     setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
   } else if (v.screen === 'review') {
     const w = v.wrong || [];

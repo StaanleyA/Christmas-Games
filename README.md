@@ -1,6 +1,6 @@
 # Family Christmas Games
 
-The TV is the host and everyone's phone is their controller. There are 23 games, listed A–Z in the lobby. Prices, survey numbers and facts in `questions.js` are made up or approximate in places, so edit them to taste.
+The TV is the host and everyone's phone is their controller. There are 24 games, listed A–Z in the lobby. Prices, survey numbers and facts in `questions.js` are made up or approximate in places, so edit them to taste.
 
 ## Put it online (GitHub Pages, free)
 1. Create a new **public** repo on GitHub, e.g. `xmas-games`.

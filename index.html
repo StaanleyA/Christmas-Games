@@ -185,7 +185,7 @@ input{font-family:inherit}
 #phone{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;font-size:18px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #phHead{display:flex;align-items:center;gap:.6em;padding:.7em 1em;background:var(--ink2);border-bottom:3px solid var(--side,var(--line))}
 #phHead .av{width:2em;height:2em;display:grid;place-items:center;font-weight:700;color:var(--ink);flex:none}
-#phHead .nm{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phHead .nm{font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #phHead .nm small{display:block;font-weight:400;color:var(--muted);font-size:.75em}
 #phHead .sc{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
 #phMain{flex:1;display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:1.2em;gap:1em;overflow:auto;text-align:center}
@@ -392,6 +392,10 @@ input{font-family:inherit}
 .bpad.ckpad button.sel{background:var(--sapphire)}
 .bpad.ckpad button.dest{background:var(--verd)}
 .bpad.ckpad button.pk{font-weight:800}
+#phHead .sc{margin-left:auto}
+#phHead .tm{display:none;font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;padding:.15em .5em;border:1px solid var(--gold);color:var(--gold);flex:none}
+#phHead .tm.on{display:inline-block}
+#phHead .tm.low{background:var(--gold);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -401,6 +405,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=15"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

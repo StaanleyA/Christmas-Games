@@ -285,6 +285,7 @@ function sendView(p) {
   const isVip = vip() === p;
   const ctl = isVip ? H.controls.map((c) => ({ id: c.id, label: c.label })) : [];
   const ctlLabel = isVip && ctl.length ? (H.view === 'lobby' ? "👑 You're the captain: pick a game" : '👑 Captain controls') : '';
+  if (H.timer && v.screen && v.screen !== 'wait' && v.screen !== 'review') { const left = (H.timer.end - performance.now()) / 1000; if (left > 0) h.tleft = Math.round(left * 10) / 10; }
   try { p.conn.send({ t: 'view', h, v, ctl, ctlLabel }); } catch (e) { /* ignore */ }
 }
 function refreshPhones() { for (const p of H.players.values()) sendView(p); }
@@ -363,6 +364,8 @@ function autoNext(label, secs = 5) {
 function timerHTML() { return `<div class="timerwrap"><div class="timer" id="tvTimer"><div style="width:100%"></div></div><div class="tnum" id="tvTnum"></div></div>`; }
 function runTimer(seconds, onEnd, total = seconds) {
   const t0 = performance.now(); let lastSec = null;
+  const tok = { end: t0 + seconds * 1000 }; H.timer = tok;
+  setTimeout(refreshPhones, 0);
   const iv = setInterval(() => {
     const left = Math.max(0, seconds - (performance.now() - t0) / 1000);
     const bar = $('#tvTimer > div'), num = $('#tvTnum');
@@ -370,9 +373,9 @@ function runTimer(seconds, onEnd, total = seconds) {
     const s = Math.ceil(left);
     if (num) num.textContent = s;
     if (s !== lastSec) { if (s <= 5 && s > 0) SFX.tick(); lastSec = s; }
-    if (left <= 0) { clearInterval(iv); onEnd(); }
+    if (left <= 0) { clearInterval(iv); if (H.timer === tok) H.timer = null; onEnd(); }
   }, 100);
-  return () => clearInterval(iv);
+  return () => { clearInterval(iv); if (H.timer === tok) H.timer = null; };
 }
 
 /* Everyone answers at once. Resolves with Map(pid -> {value, ms}). */
@@ -728,6 +731,7 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
           if (f && st[f.pid] !== undefined) { st[f.pid].note = `📞 ${p.name} is phoning you! Tell them what you think.`; sendView(f); }
           else if (f) { st[f.pid] = { note: `📞 ${p.name} is phoning you! Tell them what you think.` }; sendView(f); }
           log(`📞 ${pname(p.pid)} is phoning ${esc(fname)} (+20s)`);
+          if (H.timer) H.timer.end = t0 + deadline * 1000; setTimeout(refreshPhones, 0);
         } else if (id === 'pass' && L.pass) {
           L.pass = false;
           answers.set(p.pid, { pass: true, ms: performance.now() - t0 });
@@ -739,15 +743,17 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
     };
     // timer that can be extended by Phone a Friend
     let lastSec = null;
+    const tok = { end: t0 + deadline * 1000 }; H.timer = tok; refreshPhones();
     const iv = setInterval(() => {
       const left = Math.max(0, deadline - (performance.now() - t0) / 1000);
       const bar = $('#tvTimer > div'), num = $('#tvTnum');
       if (bar) { bar.style.width = Math.min(100, (left / deadline) * 100) + '%'; bar.parentElement.classList.toggle('low', left <= 5); }
       const sec = Math.ceil(left); if (num) num.textContent = sec;
       if (sec !== lastSec) { if (sec <= 5 && sec > 0) SFX.tick(); lastSec = sec; }
+      tok.end = t0 + deadline * 1000;
       if (left <= 0) { clearInterval(iv); finish(); }
     }, 100);
-    return () => { clearInterval(iv); H.inputHandler = null; };
+    return () => { clearInterval(iv); H.inputHandler = null; if (H.timer === tok) H.timer = null; };
   });
 }
 
@@ -2389,8 +2395,9 @@ function onPlayerData(d) {
   const head = $('#phHead');
   head.style.setProperty('--side', h.sideColor || 'transparent');
   head.innerHTML = `<span class="av" style="background:${esc(h.color)}">${esc(initials(h.name))}</span>
-    <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><div class="sc">${h.rank ? `<span class="rk">${h.tied ? '=' : ''}${esc(ordinal(h.rank))}<small> of ${Number(h.of)}</small></span>` : ''}${Number(h.score) || 0} pts</div>`;
-    const vv = d.v || {};
+    <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><span class="tm" id="ptm"></span><div class="sc">${h.rank ? `<span class="rk">${h.tied ? '=' : ''}${esc(ordinal(h.rank))}<small> of ${Number(h.of)}</small></span>` : ''}${Number(h.score) || 0} pts</div>`;
+  phTimer(h.tleft);
+  const vv = d.v || {};
   const key2 = JSON.stringify({ ...vv, live: undefined });
   P.lastView = vv;
   if (key2 !== P.lastMain) { P.lastMain = key2; drawMain(vv); }
@@ -2399,6 +2406,21 @@ function onPlayerData(d) {
   ctl.classList.toggle('many', !!(d.ctl && d.ctl.length > 4));
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
   ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => pub({ t: 'ctl', id: b.dataset.id }); });
+}
+
+function phTimer(tleft) {
+  clearInterval(P.tmIv);
+  const el = $('#ptm');
+  if (!el) return;
+  if (!(tleft > 0)) { el.textContent = ''; el.className = 'tm'; return; }
+  const end = performance.now() + tleft * 1000;
+  const tick = () => {
+    const s = Math.ceil((end - performance.now()) / 1000);
+    const t = $('#ptm');
+    if (!t || s <= 0) { if (t) { t.textContent = ''; t.className = 'tm'; } clearInterval(P.tmIv); return; }
+    t.textContent = '⏱ ' + s + 's'; t.className = 'tm on' + (s <= 5 ? ' low' : '');
+  };
+  tick(); P.tmIv = setInterval(tick, 200);
 }
 
 function localLocked(t = 'Sent ✓') { $('#phMain').innerHTML = `<h2>${esc(t)}</h2><p>Watch the TV</p>`; }

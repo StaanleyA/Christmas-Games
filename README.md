@@ -1,6 +1,6 @@
 # Family Christmas Games
 
-The TV is the host and everyone's phone is their controller. There are 25 games, listed A–Z in the lobby. Prices, survey numbers and facts in `questions.js` are made up or approximate in places, so edit them to taste.
+The TV is the host and everyone's phone is their controller. There are 5 games: Millionaire, The Chase, Catchphrase, Lingo and Countdown. Up to 8 players, playing as individuals or in 2–4 teams.
 
 ## Put it online (GitHub Pages, free)
 1. Create a new **public** repo on GitHub, e.g. `xmas-games`.
@@ -17,6 +17,6 @@ The TV is the host and everyone's phone is their controller. There are 25 games,
 - Overall scores carry across games until you press Reset scores or refresh the TV.
 
 ## Change the questions
-Everything is in `questions.js`. The prices (Price is Right) and survey numbers (Pointless, Family Fortunes) are made up or approximate, so edit them to taste. Put the correct answer first in each option list (the game shuffles them). Then upload the edited file to GitHub again.
+Everything is in `questions.js`. Put the correct answer first in each option list (the game shuffles them). Then upload the edited file to GitHub again.
 
 Don't open `index.html` straight from your computer by double-clicking it. It needs to be served from GitHub Pages (or any web host) for the QR link and dictionary to work.

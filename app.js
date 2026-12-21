@@ -456,6 +456,10 @@ const GAME_LIST = [
     how: ['We asked 100 people a question. Type an answer on your phone.', 'The FEWER people who gave your answer, the better. A pointless answer (0) scores 150.', 'A wrong answer scores nothing.'] },
   { id: 'onepct', name: 'The 1% Club', ico: '🧠', desc: 'Logic, not knowledge', c1: '#3A4250',
     how: ['Puzzles start easy (90% of people get it right) and end at the 1% question.', 'Get one wrong and you are OUT for the rest of the game.', 'Harder questions are worth more. Survive to the end for a 150 bonus.'] },
+  { id: 'tictactoe', name: 'Tic-Tac-Toe', ico: '⭕', desc: 'Noughts and crosses', c1: '#1E2761',
+    how: ['Two players (or teams) go head to head. Tap a square on your phone to place your X or O.', 'Each match is 3 games, swapping who goes first. 20 seconds per move.', 'Win the most games to win the match (200). Winner stays on. Everyone gets a match.'] },
+  { id: 'checkers', name: 'Checkers', ico: '⚫', desc: 'Draughts, head to head', c1: '#0F1A33',
+    how: ['Two players (or teams) play English draughts. Tap a piece on your phone, then tap where it goes.', 'Captures are compulsory, and you keep jumping if you can. Reach the far side to get a king. 60 seconds per move.', 'Take all their pieces or leave them with no moves to win (200). Winner stays on.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
@@ -1576,6 +1580,189 @@ GAMES.connect4 = async function () {
   }
 };
 
+/* ---------------- BOARD GAMES (shared) ---------------- */
+async function kingOfHill(title, matchFn) {
+  const queue = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
+  if (queue.length < 2) {
+    stageMsg(`${title} needs at least 2 players (or 2 teams)`, 'Get someone else to join, then try again.');
+    await waitControl([{ id: 'next', label: 'Back ▶' }]);
+    return;
+  }
+  const M = queue.length - 1;
+  let champ = queue.shift();
+  for (let m = 1; m <= M; m++) {
+    const chall = queue.shift();
+    const S = rand(2) ? [champ, chall] : [chall, champ];
+    const res = await matchFn(S, m, M);
+    if (!res) { awardSide(champ.id, 100); awardSide(chall.id, 100); queue.push(chall); }
+    else { awardSide(res.id, 200); const loser = res === champ ? chall : champ; champ = res; queue.push(loser); }
+  }
+}
+// One turn on a tap-the-board phone screen. view(sel) -> phone view for the side; tap(i, sel) -> {sel} to reselect, {done: value} to finish, or null to ignore.
+function boardTurn(side, seconds, view, tap) {
+  return pend((done) => {
+    let sel = null;
+    H.viewFn = (p) => (side.members.includes(p.pid) ? view(sel) : { screen: 'wait', title: `${side.name}'s turn`, msg: 'Watch the TV' });
+    refreshPhones();
+    H.inputHandler = (p, d) => {
+      if (!side.members.includes(p.pid) || d.kind !== 'answer') return;
+      const r = tap(+d.value, sel);
+      if (!r) return;
+      if ('done' in r) done(r.done);
+      else { sel = r.sel; refreshPhones(); }
+    };
+    const stop = runTimer(seconds, () => done(null));
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+async function matchEnd(S, winIdx, m, M, why) {
+  if (winIdx === null) {
+    banner(`It's a draw${why ? ' · ' + why : ''}! (+100 each)`);
+    setView(() => ({ screen: 'wait', title: "It's a draw", msg: '+100 each' }));
+  } else {
+    const side = S[winIdx]; SFX.good();
+    banner(`🎉 <span class="y">${esc(side.name)}</span> wins${why ? ' · ' + why : ''}! (+200)`);
+    setView((p) => (side.members.includes(p.pid) ? { screen: 'wait', title: '🎉 You won!', msg: '+200' } : { screen: 'wait', title: `${side.name} won`, msg: '' }));
+  }
+  await waitControl([{ id: 'next', label: m < M ? 'Next match ▶' : 'See results ▶' }]);
+  return winIdx === null ? null : S[winIdx];
+}
+
+/* ---------------- TIC-TAC-TOE ---------------- */
+const TTT_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+async function tttMatch(S, m, M) {
+  const wins = [0, 0]; const GAMES_N = 3;
+  for (let g = 0; g < GAMES_N; g++) {
+    const b = Array(9).fill(null);
+    const xSide = g % 2; // who plays X this game (X goes first)
+    const mark = (i) => (i === xSide ? 'X' : 'O');
+    stage.innerHTML = `<div class="cd">
+      <div class="subtitle" style="margin:0">Match ${m} of ${M} · Game ${g + 1} of ${GAMES_N}</div>
+      <div class="title" style="font-size:1.6em"><span class="tx">${mark(0)}</span> ${esc(S[0].name)} <b>${wins[0]}</b> &nbsp;–&nbsp; <b>${wins[1]}</b> ${esc(S[1].name)} <span class="to">${mark(1)}</span></div>
+      <div class="ttt" id="ttt"></div><div style="width:min(60vw,36em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+    const draw = (line) => { const ws = new Set(line || []); $('#ttt').innerHTML = b.map((v, i) => `<div class="tc ${v === null ? '' : (v === xSide ? 'tx' : 'to') + ' pop'} ${ws.has(i) ? 'win' : ''}">${v === null ? '' : mark(v)}</div>`).join(''); };
+    draw();
+    let turn = xSide, line = null, winner = null;
+    for (let mv = 0; mv < 9; mv++) {
+      const side = S[turn];
+      banner(`<b>${mark(turn)}</b> · ${esc(side.name)}'s turn`);
+      let i = await boardTurn(side, 20,
+        () => ({ screen: 'board', title: `Your turn · you are ${mark(turn)}`, cols: 3, big: true, cells: b.map((v, k) => ({ i: k, t: v === null ? '' : mark(v), c: v === null ? '' : (v === xSide ? 'tx' : 'to'), en: v === null })) }),
+        (k) => (k >= 0 && k < 9 && b[k] === null ? { done: k } : null));
+      if (i === null) { const open = b.map((v, k) => (v === null ? k : -1)).filter((k) => k >= 0); i = open[rand(open.length)]; }
+      b[i] = turn; SFX.reveal();
+      line = TTT_LINES.find((L) => L.every((k) => b[k] === turn));
+      draw(line);
+      if (line) { winner = turn; break; }
+      turn = 1 - turn;
+    }
+    if (winner !== null) { wins[winner]++; SFX.good(); banner(`<span class="y">${esc(S[winner].name)}</span> takes game ${g + 1}!`); }
+    else banner(`Game ${g + 1} is a draw`);
+    setView(() => ({ screen: 'wait', title: winner === null ? 'Draw' : `${S[winner].name} won that game`, msg: `${S[0].name} ${wins[0]} – ${wins[1]} ${S[1].name}` }));
+    await sleep(2500);
+  }
+  stage.querySelector('.title').innerHTML = `${esc(S[0].name)} <b>${wins[0]}</b> &nbsp;–&nbsp; <b>${wins[1]}</b> ${esc(S[1].name)}`;
+  return matchEnd(S, wins[0] === wins[1] ? null : wins[0] > wins[1] ? 0 : 1, m, M, `${Math.max(...wins)}–${Math.min(...wins)}`);
+}
+GAMES.tictactoe = () => kingOfHill('Tic-Tac-Toe', tttMatch);
+
+/* ---------------- CHECKERS (English draughts) ---------------- */
+const CK_COLORS = ['#C9A84C', '#E8ECF3'];
+const CK_NAMES = ['Gold', 'White'];
+function ckDirs(p) { return p.k ? [[-1, -1], [-1, 1], [1, -1], [1, 1]] : p.s === 0 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]]; }
+const ckIn = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+function ckJumps(b, r, c) {
+  const p = b[r][c], out = [];
+  for (const [dr, dc] of ckDirs(p)) {
+    const mr = r + dr, mc = c + dc, lr = r + 2 * dr, lc = c + 2 * dc;
+    if (ckIn(lr, lc) && b[mr][mc] && b[mr][mc].s !== p.s && !b[lr][lc]) out.push({ to: [lr, lc], cap: [mr, mc] });
+  }
+  return out;
+}
+function ckSteps(b, r, c) {
+  const p = b[r][c], out = [];
+  for (const [dr, dc] of ckDirs(p)) { const nr = r + dr, nc = c + dc; if (ckIn(nr, nc) && !b[nr][nc]) out.push({ to: [nr, nc] }); }
+  return out;
+}
+// Map "r,c" -> list of moves for that piece, respecting forced capture and multi-jump continuation.
+function ckLegal(b, s, cont) {
+  const res = new Map();
+  if (cont) { const j = ckJumps(b, cont[0], cont[1]); if (j.length) res.set(cont.join(','), j); return res; }
+  let any = false;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] && b[r][c].s === s) { const j = ckJumps(b, r, c); if (j.length) { any = true; res.set(r + ',' + c, j); } }
+  if (any) return res;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] && b[r][c].s === s) { const st = ckSteps(b, r, c); if (st.length) res.set(r + ',' + c, st); }
+  return res;
+}
+async function ckMatch(S, m, M) {
+  const b = Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => ((r + c) % 2 === 1 && r < 3 ? { s: 1, k: false } : (r + c) % 2 === 1 && r > 4 ? { s: 0, k: false } : null)));
+  stage.innerHTML = `<div class="cd">
+    <div class="subtitle" style="margin:0">Match ${m} of ${M} · captures are compulsory</div>
+    <div class="title" style="font-size:1.6em"><span style="color:${CK_COLORS[0]}">● ${esc(S[0].name)}</span> <b id="ck0">12</b> &nbsp;vs&nbsp; <b id="ck1">12</b> <span style="color:${CK_COLORS[1]}">● ${esc(S[1].name)}</span></div>
+    <div class="ck" id="ck"></div><div style="width:min(60vw,36em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+  let last = [];
+  const count = (s) => b.flat().filter((p) => p && p.s === s).length;
+  const draw = () => {
+    const hl = new Set(last.map((x) => x.join(',')));
+    $('#ck').innerHTML = b.map((row, r) => row.map((p, c) => `<div class="ckc ${(r + c) % 2 ? 'dk' : ''} ${hl.has(r + ',' + c) ? 'lastmv' : ''}">${p ? `<div class="ckp ${p.k ? 'king' : ''}" style="background:${CK_COLORS[p.s]}">${p.k ? '♛' : ''}</div>` : ''}</div>`).join('')).join('');
+    $('#ck0').textContent = count(0); $('#ck1').textContent = count(1);
+  };
+  draw();
+  let turn = 0, quiet = 0;
+  const QUIET_MAX = 60, MAX_TURNS = 240;
+  for (let t = 0; t < MAX_TURNS; t++) {
+    const side = S[turn];
+    let cont = null, captured = false;
+    const startLegal = ckLegal(b, turn, null);
+    if (!startLegal.size) { draw(); return matchEnd(S, 1 - turn, m, M, count(turn) ? `${side.name} can't move` : 'all pieces taken'); }
+    // a turn can be several jumps by one piece
+    for (;;) {
+      const legal = ckLegal(b, turn, cont);
+      if (!legal.size) break;
+      banner(`<span style="color:${CK_COLORS[turn]}">●</span> ${esc(side.name)}'s turn${cont ? ' · keep jumping!' : [...legal.values()][0][0].cap ? ' · you must capture' : ''}`);
+      const flip = turn === 1;
+      const view = (sel) => {
+        const dest = new Map(sel ? (legal.get(sel) || []).map((mv) => [mv.to.join(','), mv]) : []);
+        const cells = [];
+        for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) {
+          const r = flip ? 7 - rr : rr, c = flip ? 7 - cc : cc, k = r + ',' + c, p = b[r][c];
+          const cl = [(r + c) % 2 ? 'dk' : 'lt'];
+          if (p) cl.push(p.s === 0 ? 'pg' : 'pw', p.k ? 'pk' : '');
+          if (sel === k) cl.push('sel');
+          if (dest.has(k)) cl.push('dest');
+          else if (legal.has(k)) cl.push('can');
+          cells.push({ i: r * 8 + c, t: p && p.k ? '♛' : '', c: cl.join(' '), en: legal.has(k) || dest.has(k) });
+        }
+        return { screen: 'board', title: sel ? 'Now tap where to move' : cont ? 'Keep jumping!' : 'Your turn: tap a piece', cols: 8, cells, msg: `You are ● ${CK_NAMES[turn]}${legal.size && [...legal.values()][0][0].cap ? ' · you must capture' : ''}` };
+      };
+      let mv = await boardTurn(side, 60, view, (i, sel) => {
+        const k = Math.floor(i / 8) + ',' + (i % 8);
+        if (legal.has(k)) { const ms = legal.get(k); return ms.length === 1 && cont ? { done: { from: k, mv: ms[0] } } : { sel: k }; }
+        if (sel) { const mvv = (legal.get(sel) || []).find((x) => x.to.join(',') === k); if (mvv) return { done: { from: sel, mv: mvv } }; }
+        return null;
+      });
+      if (mv === null) { const keys = [...legal.keys()], from = keys[rand(keys.length)], ms = legal.get(from); mv = { from, mv: ms[rand(ms.length)] }; }
+      const [fr, fc] = mv.from.split(',').map(Number), [tr, tc] = mv.mv.to;
+      const p = b[fr][fc]; b[fr][fc] = null; b[tr][tc] = p;
+      last = [[fr, fc], [tr, tc]];
+      let crowned = false;
+      if (!p.k && ((p.s === 0 && tr === 0) || (p.s === 1 && tr === 7))) { p.k = true; crowned = true; }
+      if (mv.mv.cap) { b[mv.mv.cap[0]][mv.mv.cap[1]] = null; captured = true; SFX.good(); } else SFX.reveal();
+      draw();
+      if (crowned) { banner(`♛ ${esc(side.name)} gets a king!`); await sleep(900); }
+      if (!mv.mv.cap || crowned || !ckJumps(b, tr, tc).length) break;
+      cont = [tr, tc];
+    }
+    quiet = captured ? 0 : quiet + 1;
+    if (!count(1 - turn)) return matchEnd(S, turn, m, M, 'all pieces taken');
+    if (quiet >= QUIET_MAX) break;
+    turn = 1 - turn;
+  }
+  const a0 = count(0), a1 = count(1);
+  return matchEnd(S, a0 === a1 ? null : a0 > a1 ? 0 : 1, m, M, `${quiet >= QUIET_MAX ? '30 moves each with no capture' : 'move limit reached'} · ${a0}–${a1} on pieces`);
+}
+GAMES.checkers = () => kingOfHill('Checkers', ckMatch);
+
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
   const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
@@ -2289,6 +2476,11 @@ function drawMain(v) {
       <div class="colpad">${full.map((f, i) => `<button data-c="${i}" ${f ? 'disabled' : ''}>${i + 1}<span>▼</span></button>`).join('')}</div>`;
     try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* ignore */ }
     m.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.c }); localLocked('Dropped ✓'); }; });
+  } else if (v.screen === 'board') {
+    m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
+      <div class="bpad ${v.big ? 'big' : ''} ${v.cols === 8 ? 'ckpad' : ''}" style="grid-template-columns:repeat(${v.cols},1fr)">${(v.cells || []).map((c) => `<button data-b="${c.i}" class="${esc(c.c || '')}" ${c.en ? '' : 'disabled'}>${esc(c.t || '')}</button>`).join('')}</div>`;
+    try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* ignore */ }
+    m.querySelectorAll('[data-b]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: +btn.dataset.b }); });
   } else if (v.screen === 'numbers') {
     drawNumbersPad(m, v.nums || [], v.target);
   } else {

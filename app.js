@@ -463,6 +463,10 @@ const GAME_LIST = [
     how: ['Two players (or teams) go head to head. Tap a square on your phone to place your X or O.', 'Each match is 3 games, swapping who goes first. 20 seconds per move.', 'Win the most games to win the match (200). Winner stays on. Everyone gets a match.'] },
   { id: 'checkers', name: 'Checkers', ico: '⚫', desc: 'Draughts, head to head', c1: '#0F1A33',
     how: ['Two players (or teams) play English draughts. Tap a piece on your phone, then tap where it goes.', 'Captures are compulsory, and you keep jumping if you can. Reach the far side to get a king. 20 seconds per move.', 'Take all their pieces or leave them with no moves to win (200). Winner stays on.'] },
+  { id: 'blackjack', name: 'Blackjack', ico: '🃏', desc: 'Beat the dealer to 21', c1: '#1F6B66',
+    how: ['Everyone starts with £100 and plays against the dealer. Bet with 20p, £1, £5, £20 and £100 chips (max bet £500).', 'Hit, stand or double down on your phone. Go over 21 and you bust. Dealer stands on 17. Blackjack pays 3:2.', '10 hands. Every £1 you cash out with is worth 1 point.'] },
+  { id: 'roulette', name: 'Roulette', ico: '🎡', desc: 'Place your bets', c1: '#0F1A33',
+    how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Bet on numbers (35 to 1), red/black, odd/even, 1–18/19–36 (evens), dozens or columns (2 to 1) on your phone. Single-zero wheel.', '10 spins. Every £1 you cash out with is worth 1 point.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
@@ -1769,6 +1773,296 @@ async function ckMatch(S, m, M) {
 }
 GAMES.checkers = () => kingOfHill('Checkers', ckMatch);
 
+/* ---------------- CASINO (shared) ---------------- */
+const gbp = (p) => (p > 0 && p < 100 ? p + 'p' : '£' + (p % 100 ? (p / 100).toFixed(2) : String(p / 100)));
+const CHIPS = [20, 100, 500, 2000, 10000];
+const MAX_STAKE = 50000;
+// Everyone acts at once until they're done or time runs out. input(p, value) returns true if something changed.
+function casinoPhase({ secs, elig, view, input, isDone, onChange }) {
+  return pend((done) => {
+    H.viewFn = (p) => (elig.includes(p.pid) ? view(p) : { screen: 'wait', title: '👀 Watch the TV', msg: 'Sitting this one out' });
+    refreshPhones();
+    const allDone = () => elig.filter((pid) => H.players.get(pid)?.connected).every(isDone);
+    H.inputHandler = (p, d) => {
+      if (!elig.includes(p.pid) || d.kind !== 'answer' || isDone(p.pid)) return;
+      if (input(p, String(d.value))) { sendView(p); if (onChange) onChange(); }
+      if (allDone()) done();
+    };
+    const stop = runTimer(secs, () => done());
+    return () => { stop(); H.inputHandler = null; };
+  });
+}
+function casinoTable(rows) {
+  return `<div class="cas-table">${rows.map((r) => `<div class="cas-row ${r.cls || ''}"><span class="av" style="background:${r.color}">${esc(initials(r.name))}</span><b>${esc(r.name)}</b><span class="cas-mid">${r.mid || ''}</span><span class="cas-bal">${r.right || ''}</span></div>`).join('')}</div>`;
+}
+async function casinoFinish(title, bank, start) {
+  const ps = playersSorted().filter((p) => bank[p.pid] !== undefined).sort((x, y) => bank[y.pid] - bank[x.pid]);
+  stage.innerHTML = `<div class="cd"><div class="title">${esc(title)}: cashing out</div>
+    ${casinoTable(ps.map((p) => { const d = bank[p.pid] - start; return { name: p.name, color: p.color, mid: `<span class="${d >= 0 ? 'g' : 'r'}">${d >= 0 ? '+' : '−'}${gbp(Math.abs(d))}</span>`, right: gbp(bank[p.pid]) }; }))}
+    <div class="subtitle">Every £1 you finish with is worth 1 point.</div></div>`;
+  ps.forEach((p) => awardEach(p.pid, Math.round(bank[p.pid] / 100)));
+  setView((p) => (bank[p.pid] !== undefined ? { screen: 'wait', title: `You cashed out ${gbp(bank[p.pid])}`, msg: `${Math.round(bank[p.pid] / 100)} points` } : { screen: 'wait', title: 'Cashing out', msg: '' }));
+  await waitControl([{ id: 'next', label: 'See results ▶' }]);
+}
+
+/* ---------------- ROULETTE (European, single zero) ---------------- */
+const RL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+const RL_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const rlColor = (n) => (n === 0 ? 'green' : RL_RED.has(n) ? 'red' : 'black');
+const RL_OUTSIDE = [
+  ['red', 'Red', 1, (n) => RL_RED.has(n)], ['black', 'Black', 1, (n) => n > 0 && !RL_RED.has(n)],
+  ['odd', 'Odd', 1, (n) => n % 2 === 1], ['even', 'Even', 1, (n) => n > 0 && n % 2 === 0],
+  ['low', '1–18', 1, (n) => n >= 1 && n <= 18], ['high', '19–36', 1, (n) => n >= 19],
+  ['d1', '1st 12', 2, (n) => n >= 1 && n <= 12], ['d2', '2nd 12', 2, (n) => n >= 13 && n <= 24], ['d3', '3rd 12', 2, (n) => n >= 25],
+  ['c1', 'Col 1', 2, (n) => n > 0 && n % 3 === 1], ['c2', 'Col 2', 2, (n) => n > 0 && n % 3 === 2], ['c3', 'Col 3', 2, (n) => n > 0 && n % 3 === 0],
+];
+const RL_LABEL = Object.fromEntries([...RL_OUTSIDE.map((o) => [o[0], o[1]]), ...Array.from({ length: 37 }, (_, n) => ['n' + n, String(n)])]);
+function rlPayout(key, n) {
+  if (key[0] === 'n') return +key.slice(1) === n ? 35 : -1;
+  const o = RL_OUTSIDE.find((x) => x[0] === key);
+  return o && o[3](n) ? o[2] : -1;
+}
+function rlWheelSVG() {
+  const A = 360 / 37, R = 100, r0 = 62;
+  const pt = (ang, rad) => [Math.sin((ang * Math.PI) / 180) * rad, -Math.cos((ang * Math.PI) / 180) * rad];
+  const segs = RL_ORDER.map((n, i) => {
+    const a0 = i * A, a1 = a0 + A, [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r0), [x3, y3] = pt(a0, r0);
+    const fill = n === 0 ? '#1F6B66' : RL_RED.has(n) ? '#9B2335' : '#0F1A33';
+    const [tx, ty] = pt(a0 + A / 2, 86);
+    return `<path d="M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 0 0 ${x3},${y3} Z" fill="${fill}" stroke="#C9A84C" stroke-width=".6"/>
+      <text x="${tx}" y="${ty}" transform="rotate(${a0 + A / 2} ${tx} ${ty})" text-anchor="middle" dominant-baseline="middle" fill="#E8ECF3" font-size="8.5" font-weight="700">${n}</text>`;
+  }).join('');
+  return `<div class="rl-wheelwrap"><svg viewBox="-104 -112 208 216" class="rl-svg"><polygon points="0,-102 -6,-112 6,-112" fill="#C9A84C"/>
+    <g id="rlWheel">${segs}<circle r="${r0}" fill="#1E2761" stroke="#C9A84C" stroke-width="1"/><circle r="22" fill="#2E4C8C" stroke="#C9A84C"/></g></svg>
+    <div class="rl-result" id="rlResult"></div></div>`;
+}
+GAMES.roulette = async function () {
+  const START = 10000, SPINS = 10;
+  const bank = {}, last = {};
+  const hist = [];
+  let spin = 0, rot = 0;
+  for (; spin < SPINS; spin++) {
+    const elig = connectedPids().filter((pid) => { if (bank[pid] === undefined) bank[pid] = START; return bank[pid] >= 20; });
+    if (!elig.length) { stageMsg('Everyone is out of money!', 'The house always wins…'); await sleep(2500); break; }
+    const bets = {}, chip = {}, done = new Set(), note = {};
+    elig.forEach((pid) => { bets[pid] = {}; chip[pid] = 100; });
+    const staked = (pid) => Object.values(bets[pid]).reduce((x, y) => x + y, 0);
+    const histHTML = () => hist.slice(-12).map((n) => `<span class="rl-h ${rlColor(n)}">${n}</span>`).join('');
+    stage.innerHTML = `<div class="cd rl"><div class="subtitle" style="margin:0">Spin ${spin + 1} of ${SPINS} · place your bets on your phone</div>
+      <div class="rl-top">${rlWheelSVG()}<div class="rl-side"><div class="rl-hist" id="rlHist">${histHTML() || '<span class="hint">No spins yet</span>'}</div><div id="rlTable"></div></div></div>
+      <div style="width:min(70vw,40em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+    const wheel = $('#rlWheel'); wheel.style.transform = `rotate(${rot}deg)`;
+    const drawTable = (resultFn) => {
+      $('#rlTable').innerHTML = casinoTable(playersSorted().filter((p) => bank[p.pid] !== undefined).map((p) => {
+        const st = bets[p.pid] ? staked(p.pid) : 0;
+        if (resultFn) return { name: p.name, color: p.color, ...resultFn(p) };
+        return { name: p.name, color: p.color, cls: done.has(p.pid) ? 'locked' : '', mid: bets[p.pid] ? (st ? `on the table ${gbp(st)}${done.has(p.pid) ? ' ✓' : ''}` : (done.has(p.pid) ? 'no bet ✓' : '<span class="hint">betting…</span>')) : '<span class="hint">out</span>', right: gbp(bank[p.pid] - st) };
+      }));
+    };
+    drawTable();
+    banner('🎰 Place your bets!');
+    const view = (p) => {
+      const pid = p.pid, st = staked(pid);
+      return { screen: 'roulette', title: done.has(pid) ? 'Bets locked ✓' : 'Place your bets', bal: bank[pid] - st, staked: st, chip: chip[pid], chips: CHIPS, bets: bets[pid], note: note[pid] || '', canRepeat: !!last[pid] && !st, keepScroll: true };
+    };
+    await casinoPhase({
+      secs: 45, elig, view, isDone: (pid) => done.has(pid), onChange: () => drawTable(),
+      input: (p, v) => {
+        const pid = p.pid; note[pid] = '';
+        if (v.startsWith('chip:')) { const c = +v.slice(5); if (CHIPS.includes(c)) chip[pid] = c; return true; }
+        if (v === 'clear') { bets[pid] = {}; return true; }
+        if (v === 'done') { done.add(pid); return true; }
+        if (v === 'repeat') {
+          const tot = Object.values(last[pid] || {}).reduce((x, y) => x + y, 0);
+          if (tot > Math.min(bank[pid], MAX_STAKE)) { note[pid] = "You can't afford last spin's bets"; return true; }
+          bets[pid] = { ...last[pid] }; return true;
+        }
+        if (v.startsWith('bet:') && RL_LABEL[v.slice(4)]) {
+          const k = v.slice(4), st = staked(pid), c = chip[pid];
+          if (st + c > MAX_STAKE) { note[pid] = 'Max stake is £500 per spin'; return true; }
+          if (st + c > bank[pid]) { note[pid] = "You haven't got enough money for that chip"; return true; }
+          bets[pid][k] = (bets[pid][k] || 0) + c; return true;
+        }
+        return false;
+      },
+    });
+    elig.forEach((pid) => { done.add(pid); if (staked(pid)) last[pid] = { ...bets[pid] }; });
+    // No more bets: spin
+    { const tw = $('.rl .timerwrap'); if (tw) tw.style.visibility = 'hidden'; }
+    banner('No more bets!'); setView(() => ({ screen: 'wait', title: '🎡 No more bets!', msg: 'Watch the wheel…' }));
+    drawTable();
+    const n = rand(37), idx = RL_ORDER.indexOf(n), A = 360 / 37;
+    const target = -(idx * A + A / 2);
+    rot += 360 * 6 + ((((target - rot) % 360) + 360) % 360);
+    wheel.style.transition = 'transform 6s cubic-bezier(.12,.6,.12,1)';
+    wheel.style.transform = `rotate(${rot}deg)`;
+    SFX.reveal();
+    await sleep(6300);
+    hist.push(n);
+    const col = rlColor(n);
+    const res = $('#rlResult'); res.className = `rl-result pop ${col}`; res.textContent = n;
+    $('#rlHist').innerHTML = histHTML();
+    const out = {};
+    elig.forEach((pid) => {
+      let ret = 0, st = 0, wins = [];
+      for (const [k, s] of Object.entries(bets[pid])) { st += s; const m = rlPayout(k, n); if (m >= 0) { ret += s * (m + 1); wins.push(`${RL_LABEL[k]} ${gbp(s)}→${gbp(s * (m + 1))}`); } }
+      bank[pid] += ret - st;
+      out[pid] = { st, net: ret - st, wins };
+    });
+    SFX.good();
+    banner(`<span class="rl-h ${col}" style="font-size:1.1em">${n}</span> ${col === 'green' ? 'Zero!' : col === 'red' ? 'Red' : 'Black'}${n ? ` · ${n % 2 ? 'Odd' : 'Even'} · ${n <= 18 ? '1–18' : '19–36'}` : ''}`);
+    drawTable((p) => {
+      const o = out[p.pid];
+      if (!o) return { mid: '<span class="hint">out</span>', right: gbp(bank[p.pid]) };
+      return { mid: !o.st ? '<span class="hint">no bet</span>' : o.net > 0 ? `<span class="g">won ${gbp(o.net)}</span>` : o.net === 0 ? 'broke even' : `<span class="r">lost ${gbp(-o.net)}</span>`, right: gbp(bank[p.pid]) };
+    });
+    setView((p) => {
+      const o = out[p.pid];
+      if (!o) return { screen: 'wait', title: `It landed on ${n}`, msg: '' };
+      const t = !o.st ? `${n} ${col}` : o.net > 0 ? `🎉 ${n} ${col}! You won ${gbp(o.net)}` : o.net === 0 ? `${n} ${col}: you broke even` : `${n} ${col}: you lost ${gbp(-o.net)}`;
+      return { screen: 'wait', title: t, msg: `${o.wins.length ? 'Winning bets: ' + o.wins.join(', ') + ' · ' : ''}Balance ${gbp(bank[p.pid])}` };
+    });
+    if (spin < SPINS - 1) {
+      const c = await waitControl([{ id: 'next', label: 'Next spin ▶' }, { id: 'stop', label: 'Cash out now ⏹' }]);
+      if (c === 'stop') break;
+    } else await sleep(2500);
+  }
+  await casinoFinish('Roulette', bank, START);
+};
+
+/* ---------------- BLACKJACK ---------------- */
+const BJ_SUITS = ['♠', '♥', '♦', '♣'], BJ_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+function bjValue(cards) {
+  let t = 0, aces = 0;
+  for (const c of cards) { if (c.r === 'A') { aces++; t += 11; } else t += ['J', 'Q', 'K'].includes(c.r) ? 10 : +c.r; }
+  while (t > 21 && aces) { t -= 10; aces--; }
+  return { t, soft: aces > 0 };
+}
+const bjIsBJ = (cards) => cards.length === 2 && bjValue(cards).t === 21;
+const bjCard = (c, hidden) => (hidden ? '<span class="pc back"></span>' : `<span class="pc ${c.s === '♥' || c.s === '♦' ? 'red' : ''} pop">${c.r}<small>${c.s}</small></span>`);
+const bjTxt = (c) => c.r + c.s;
+GAMES.blackjack = async function () {
+  const START = 10000, HANDS = 10;
+  const bank = {}, lastBet = {};
+  let shoe = [];
+  const newShoe = () => { shoe = shuffle(Array.from({ length: 6 }, () => BJ_SUITS.flatMap((s) => BJ_RANKS.map((r) => ({ r, s })))).flat()); };
+  newShoe();
+  const draw = () => { if (shoe.length < 60) newShoe(); return shoe.pop(); };
+  for (let h = 0; h < HANDS; h++) {
+    const elig = connectedPids().filter((pid) => { if (bank[pid] === undefined) bank[pid] = START; return bank[pid] >= 20; });
+    if (!elig.length) { stageMsg('Everyone is out of money!', 'The house always wins…'); await sleep(2500); break; }
+    const bet = {}, chip = {}, done = new Set(), note = {};
+    elig.forEach((pid) => { bet[pid] = 0; chip[pid] = 100; });
+    let dealer = [], hideHole = true;
+    const hand = {}, status = {};
+    const render = () => {
+      const dv = bjValue(hideHole ? dealer.slice(0, 1) : dealer);
+      const boxes = playersSorted().filter((p) => bank[p.pid] !== undefined).map((p) => {
+        const pid = p.pid, cs = hand[pid];
+        const v = cs ? bjValue(cs) : null;
+        const stTxt = { bust: '<span class="r">BUST</span>', bj: '<span class="y">BLACKJACK!</span>', stand: 'stands', double: 'doubled', win: '<span class="g">WIN</span>', lose: '<span class="r">LOSE</span>', push: 'PUSH', bjwin: '<span class="y">BLACKJACK 3:2</span>' }[status[pid]] || '';
+        return `<div class="bj-p ${status[pid] === 'play' ? 'act' : ''}"><div class="bj-pn"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span><b>${esc(p.name)}</b><span class="cas-bal">${gbp(bank[pid])}</span></div>
+          <div class="bj-cards">${cs ? cs.map((c) => bjCard(c)).join('') : (bet[pid] !== undefined ? (bet[pid] ? `bet ${gbp(bet[pid])}${done.has(pid) ? ' ✓' : ''}` : (done.has(pid) ? 'sitting out' : '<span class="hint">betting…</span>')) : '<span class="hint">out</span>')}</div>
+          <div class="bj-pf">${cs ? `<b>${v.t}</b>${v.soft && v.t < 21 ? ' soft' : ''} · bet ${gbp(bet[pid])}` : ''} ${stTxt}</div></div>`;
+      }).join('');
+      stage.innerHTML = `<div class="cd bj"><div class="subtitle" style="margin:0">Hand ${h + 1} of ${HANDS} · dealer stands on 17 · blackjack pays 3:2</div>
+        <div class="bj-dealer"><div class="bj-dl">Dealer${dealer.length ? ` · <b>${dv.t}</b>${hideHole ? '+?' : ''}` : ''}</div><div class="bj-cards">${dealer.map((c, i) => bjCard(c, hideHole && i === 1)).join('')}</div></div>
+        <div class="bj-grid">${boxes}</div><div style="width:min(70vw,40em);${H.timer ? '' : 'visibility:hidden'}">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+    };
+    render(); banner('💷 Place your bets on your phone');
+    // 1. Betting
+    await casinoPhase({
+      secs: 30, elig, isDone: (pid) => done.has(pid), onChange: () => { render(); banner('💷 Place your bets on your phone'); },
+      view: (p) => ({ screen: 'chipbet', title: done.has(p.pid) ? 'Bet placed ✓' : 'Place your bet', bal: bank[p.pid] - bet[p.pid], bet: bet[p.pid], chip: chip[p.pid], chips: CHIPS, note: note[p.pid] || '', repeat: lastBet[p.pid] && !bet[p.pid] ? lastBet[p.pid] : 0, go: 'Deal me in ✓' }),
+      input: (p, v) => {
+        const pid = p.pid; note[pid] = '';
+        if (v.startsWith('chip:')) { const c = +v.slice(5); if (CHIPS.includes(c)) chip[pid] = c; return true; }
+        if (v === 'add') {
+          const c = chip[pid];
+          if (bet[pid] + c > MAX_STAKE) { note[pid] = 'Max bet is £500'; return true; }
+          if (bet[pid] + c > bank[pid]) { note[pid] = "You haven't got enough money for that chip"; return true; }
+          bet[pid] += c; return true;
+        }
+        if (v === 'clear') { bet[pid] = 0; return true; }
+        if (v === 'repeat') { const b = lastBet[pid] || 0; if (b > Math.min(bank[pid], MAX_STAKE)) { note[pid] = "You can't afford that bet"; return true; } bet[pid] = b; return true; }
+        if (v === 'done') { if (!bet[pid]) { note[pid] = 'Add at least one chip (or let the timer run out to sit out)'; return true; } done.add(pid); return true; }
+        return false;
+      },
+    });
+    const players = elig.filter((pid) => bet[pid] > 0);
+    if (!players.length) { banner('Nobody bet. Next hand!'); await sleep(1500); continue; }
+    players.forEach((pid) => { bank[pid] -= bet[pid]; lastBet[pid] = bet[pid]; hand[pid] = []; status[pid] = 'play'; });
+    elig.filter((pid) => !bet[pid]).forEach((pid) => { delete bet[pid]; });
+    setView((p) => (hand[p.pid] ? { screen: 'wait', title: 'Dealing…', msg: `Bet ${gbp(bet[p.pid])}` } : { screen: 'wait', title: 'Sitting this hand out', msg: 'Watch the TV' }));
+    // 2. Deal
+    for (let round = 0; round < 2; round++) {
+      for (const pid of players) { hand[pid].push(draw()); render(); SFX.reveal(); await sleep(280); }
+      dealer.push(draw()); render(); SFX.reveal(); await sleep(350);
+    }
+    players.forEach((pid) => { if (bjIsBJ(hand[pid])) status[pid] = 'bj'; });
+    render();
+    // 3. Dealer peek
+    const up = dealer[0];
+    let dealerBJ = false;
+    if ((up.r === 'A' || bjValue([up]).t === 10) && bjIsBJ(dealer)) { dealerBJ = true; hideHole = false; render(); banner('😱 Dealer has Blackjack!'); await sleep(1800); }
+    // 4. Players act (all at once)
+    if (!dealerBJ && players.some((pid) => status[pid] === 'play')) {
+      banner('Hit, stand or double on your phone');
+      const act = players.filter((pid) => status[pid] === 'play');
+      await casinoPhase({
+        secs: 30, elig: act, isDone: (pid) => status[pid] !== 'play', onChange: () => { render(); banner('Hit, stand or double on your phone'); },
+        view: (p) => {
+          const pid = p.pid, v = bjValue(hand[pid]);
+          const st = status[pid];
+          return { screen: 'bjplay', title: st === 'play' ? 'Your move' : st === 'bust' ? '💥 Bust!' : st === 'double' ? 'Doubled ✓' : 'Standing ✓', cards: hand[pid].map(bjTxt), total: v.t, soft: v.soft && v.t < 21, dealer: bjTxt(up), bet: bet[pid], canDouble: st === 'play' && hand[pid].length === 2 && bank[pid] >= bet[pid], live: st === 'play' };
+        },
+        input: (p, v) => {
+          const pid = p.pid;
+          if (v === 'hit') { hand[pid].push(draw()); SFX.reveal(); const t = bjValue(hand[pid]).t; if (t > 21) status[pid] = 'bust'; else if (t === 21) status[pid] = 'stand'; return true; }
+          if (v === 'stand') { status[pid] = 'stand'; return true; }
+          if (v === 'double' && hand[pid].length === 2 && bank[pid] >= bet[pid]) { bank[pid] -= bet[pid]; bet[pid] *= 2; hand[pid].push(draw()); SFX.reveal(); status[pid] = bjValue(hand[pid]).t > 21 ? 'bust' : 'double'; return true; }
+          return false;
+        },
+      });
+      act.forEach((pid) => { if (status[pid] === 'play') status[pid] = 'stand'; });
+      setView((p) => (hand[p.pid] ? { screen: 'wait', title: "Dealer's turn", msg: `You have ${bjValue(hand[p.pid]).t}` } : { screen: 'wait', title: "Dealer's turn", msg: '' }));
+      // 5. Dealer plays
+      hideHole = false; render(); banner("Dealer's turn"); await sleep(1000);
+      if (players.some((pid) => status[pid] !== 'bust' && status[pid] !== 'bj')) {
+        while (bjValue(dealer).t < 17) { dealer.push(draw()); render(); banner("Dealer's turn"); SFX.reveal(); await sleep(900); }
+      }
+    }
+    hideHole = false;
+    // 6. Settle
+    const dv = bjValue(dealer).t, dBust = dv > 21;
+    const net = {};
+    players.forEach((pid) => {
+      const pv = bjValue(hand[pid]).t, b = bet[pid];
+      let res;
+      if (status[pid] === 'bust') res = 'lose';
+      else if (status[pid] === 'bj') res = dealerBJ ? 'push' : 'bjwin';
+      else if (dealerBJ) res = 'lose';
+      else if (dBust || pv > dv) res = 'win';
+      else if (pv === dv) res = 'push';
+      else res = 'lose';
+      const ret = res === 'bjwin' ? b + Math.floor(b * 1.5) : res === 'win' ? b * 2 : res === 'push' ? b : 0;
+      bank[pid] += ret; net[pid] = ret - b; status[pid] = res;
+    });
+    render(); SFX.good();
+    banner(dealerBJ ? 'Dealer Blackjack' : dBust ? `💥 Dealer busts with ${dv}!` : `Dealer stands on ${dv}`);
+    setView((p) => {
+      if (!hand[p.pid]) return { screen: 'wait', title: 'Hand over', msg: `Balance ${gbp(bank[p.pid] ?? 0)}` };
+      const n = net[p.pid], s = status[p.pid];
+      return { screen: 'wait', title: s === 'bjwin' ? `🃏 Blackjack! +${gbp(n)}` : s === 'win' ? `🎉 You win +${gbp(n)}` : s === 'push' ? 'Push: bet returned' : `You lose −${gbp(-n)}`, msg: `You ${bjValue(hand[p.pid]).t} · Dealer ${dv}${dBust ? ' (bust)' : ''} · Balance ${gbp(bank[p.pid])}` };
+    });
+    if (h < HANDS - 1) {
+      const c = await waitControl([{ id: 'next', label: 'Next hand ▶' }, { id: 'stop', label: 'Cash out now ⏹' }]);
+      if (c === 'stop') break;
+    } else await sleep(2500);
+  }
+  await casinoFinish('Blackjack', bank, START);
+};
+
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
   const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
@@ -2426,6 +2720,13 @@ function phTimer(tleft) {
 function localLocked(t = 'Sent ✓') { $('#phMain').innerHTML = `<h2>${esc(t)}</h2><p>Watch the TV</p>`; }
 
 function drawMain(v) {
+  const se = $('#phMain'), keepY = v.keepScroll && P.lastScreen === v.screen ? se.scrollTop : null;
+  P.lastScreen = v.screen;
+  drawMain2(v);
+  if (v.screen === 'roulette') se.style.justifyContent = 'flex-start';
+  se.scrollTop = keepY !== null ? keepY : 0;
+}
+function drawMain2(v) {
   const m = $('#phMain');
   m.style.justifyContent = '';
   if (v.screen === 'buzz') {
@@ -2498,6 +2799,32 @@ function drawMain(v) {
       <div class="colpad">${full.map((f, i) => `<button data-c="${i}" ${f ? 'disabled' : ''}>${i + 1}<span>▼</span></button>`).join('')}</div>`;
     try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* ignore */ }
     m.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { sendInput({ kind: 'answer', value: +b.dataset.c }); localLocked('Dropped ✓'); }; });
+  } else if (v.screen === 'roulette') {
+    const bets = v.bets || {}, b = (k) => (bets[k] ? `<i>${gbp(bets[k])}</i>` : '');
+    const locked = v.title.startsWith('Bets locked');
+    const nums = Array.from({ length: 12 }, (_, r) => [1, 2, 3].map((c) => r * 3 + c)).flat();
+    m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Balance <b>${gbp(v.bal)}</b> · On the table <b>${gbp(v.staked)}</b></div>
+      ${v.note ? `<div class="cas-note">${esc(v.note)}</div>` : ''}
+      ${locked ? '<p>Watch the wheel on the TV</p>' : `<div class="chiprow">${v.chips.map((c) => `<button data-v="chip:${c}" class="chip ${c === v.chip ? 'on' : ''}">${gbp(c)}</button>`).join('')}</div>
+      <div class="cas-acts">${v.canRepeat ? '<button data-v="repeat" class="btn ghost">↻ Same as last spin</button>' : ''}<button data-v="clear" class="btn ghost">Clear</button><button data-v="done" class="btn">${v.staked ? 'Done ✓' : 'No bet this spin'}</button></div>
+      <div class="rl-out">${RL_OUTSIDE.map((o) => `<button data-v="bet:${o[0]}" class="${o[0] === 'red' ? 'red' : o[0] === 'black' ? 'black' : ''}">${o[1]}${b(o[0])}</button>`).join('')}</div>
+      <div class="rl-nums"><button data-v="bet:n0" class="green zero">0${b('n0')}</button>${nums.map((n) => `<button data-v="bet:n${n}" class="${rlColor(n)}">${n}${b('n' + n)}</button>`).join('')}</div>
+`}`;
+    m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
+  } else if (v.screen === 'chipbet') {
+    const locked = v.title.endsWith('✓');
+    m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Balance <b>${gbp(v.bal)}</b></div>
+      <div class="cas-betbig">${gbp(v.bet)}</div>${v.note ? `<div class="cas-note">${esc(v.note)}</div>` : ''}
+      ${locked ? '<p>Watch the TV</p>' : `<div class="chiprow">${v.chips.map((c) => `<button data-v="chip:${c}" class="chip ${c === v.chip ? 'on' : ''}">${gbp(c)}</button>`).join('')}</div>
+      <button data-v="add" class="btn" style="width:100%;margin-top:.6em">＋ Add ${gbp(v.chip)} chip</button>
+      <div class="cas-acts">${v.repeat ? `<button data-v="repeat" class="btn ghost">↻ ${gbp(v.repeat)} again</button>` : ''}<button data-v="clear" class="btn ghost">Clear</button><button data-v="done" class="btn">${esc(v.go)}</button></div>`}`;
+    m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
+  } else if (v.screen === 'bjplay') {
+    const pc = (t) => { const s = t.slice(-1); return `<span class="pc ${s === '♥' || s === '♦' ? 'red' : ''}">${esc(t.slice(0, -1))}<small>${esc(s)}</small></span>`; };
+    m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Dealer shows ${pc(v.dealer)} · Bet <b>${gbp(v.bet)}</b></div>
+      <div class="bj-cards big">${v.cards.map(pc).join('')}</div><div class="cas-betbig">${v.total}${v.soft ? '<small> soft</small>' : ''}</div>
+      ${v.live ? `<div class="bj-acts"><button data-v="hit" class="btn">Hit</button><button data-v="stand" class="btn ghost">Stand</button>${v.canDouble ? `<button data-v="double" class="btn ghost">Double (+${gbp(v.bet)})</button>` : ''}</div>` : '<p>Watch the TV</p>'}`;
+    m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
   } else if (v.screen === 'board') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       <div class="bpad ${v.big ? 'big' : ''} ${v.cols === 8 ? 'ckpad' : ''}" style="grid-template-columns:repeat(${v.cols},1fr)">${(v.cells || []).map((c) => `<button data-b="${c.i}" class="${esc(c.c || '')}" ${c.en ? '' : 'disabled'}>${esc(c.t || '')}</button>`).join('')}</div>`;

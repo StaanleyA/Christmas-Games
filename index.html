@@ -451,6 +451,23 @@ input{font-family:inherit}
 .cas-bar .pc{font-size:.8em;vertical-align:middle}
 .bj-acts{display:flex;flex-direction:column;gap:8px;margin-top:.6em}
 .bj-acts .btn{padding:1em;font-size:1.2em}
+.rl-mybets,.rl-out,.chiprow,.cas-acts{flex:none}
+.rl-zoombar{flex:none;display:flex;align-items:center;gap:.5em;margin-top:.6em;flex-wrap:wrap;justify-content:center}
+.rl-zoombar button{width:2.4em;height:2.2em;background:var(--navy);color:var(--mist);border:1px solid var(--line2);font-size:1.1em;font-weight:700}
+.rl-zoombar b{min-width:3.2em;color:var(--gold)}
+.rl-zoombar .hint{flex-basis:100%;font-size:.75em}
+.rl-zoomwrap{flex:none;overflow-x:auto;overflow-y:hidden;margin-top:6px;-webkit-overflow-scrolling:touch}
+.rl-ins{display:grid;width:calc(100% * var(--z));grid-template-columns:.55fr 3fr .5fr 3fr .5fr 3fr;grid-template-rows:calc(2.6em * var(--z));grid-auto-rows:calc(.6em * var(--z)) calc(2.6em * var(--z));background:#1F6B66;padding:2px}
+.rl-ins button{position:relative;border:0;padding:0;color:var(--mist);font-weight:700;font-size:calc(.85em * var(--z));min-width:0;min-height:0}
+.rl-ins .num{border:1px solid rgba(201,168,76,.45)}
+.rl-ins .num.red{background:#9B2335}.rl-ins .num.black{background:#0F1A33}.rl-ins .num.green{background:#1F6B66}
+.rl-ins .ln{background:transparent;z-index:2}
+.rl-ins .ln:active{background:rgba(201,168,76,.5)}
+.rl-ins .ln.edge{background:rgba(15,26,51,.35)}
+.rl-ins i{position:absolute;right:2px;top:2px;font-style:normal;background:var(--gold);color:var(--ink);font-size:.7em;padding:0 .25em;line-height:1.3;z-index:3}
+.rl-ins .ln i{right:auto;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%!important;padding:.15em .3em;font-size:max(.6em,9px);white-space:nowrap;box-shadow:0 0 0 1px var(--ink)}
+.rl-mybets{display:flex;flex-wrap:wrap;gap:4px;margin-top:.6em;font-size:.8em;justify-content:center}
+.rl-mybets span{background:var(--panel);border:1px solid var(--line);padding:.2em .5em}.rl-mybets b{color:var(--gold)}
 </style>
 </head>
 <body>
@@ -460,6 +477,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=15"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

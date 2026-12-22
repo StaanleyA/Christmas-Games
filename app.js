@@ -464,9 +464,9 @@ const GAME_LIST = [
   { id: 'checkers', name: 'Checkers', ico: '⚫', desc: 'Draughts, head to head', c1: '#0F1A33',
     how: ['Two players (or teams) play English draughts. Tap a piece on your phone, then tap where it goes.', 'Captures are compulsory, and you keep jumping if you can. Reach the far side to get a king. 20 seconds per move.', 'Take all their pieces or leave them with no moves to win (200). Winner stays on.'] },
   { id: 'blackjack', name: 'Blackjack', ico: '🃏', desc: 'Beat the dealer to 21', c1: '#1F6B66',
-    how: ['Everyone starts with £100 and plays against the dealer. Bet with 20p, £1, £5, £20 and £100 chips (max bet £500).', 'Hit, stand or double down on your phone. Go over 21 and you bust. Dealer stands on 17. Blackjack pays 3:2.', '10 hands. Every £1 you cash out with is worth 1 point.'] },
+    how: ['Everyone starts with £100 and plays against the dealer. Bet with 20p, £1, £5, £20 and £100 chips (max bet £500).', 'Hit, stand or double down on your phone. Go over 21 and you bust. Dealer stands on 17. Blackjack pays 3:2.', '10 hands. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'roulette', name: 'Roulette', ico: '🎡', desc: 'Place your bets', c1: '#0F1A33',
-    how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Bet on numbers (35 to 1), red/black, odd/even, 1–18/19–36 (evens), dozens or columns (2 to 1) on your phone. Single-zero wheel.', '10 spins. Every £1 you cash out with is worth 1 point.'] },
+    how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Single-zero wheel. Number 35/1 · split 17/1 · street or trio 11/1 · corner or first four 8/1 · six line 5/1 · dozens and columns 2/1 · red/black, odd/even, 1–18/19–36 evens. Zoom in on your phone to hit the lines.', '10 spins. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
@@ -1795,13 +1795,15 @@ function casinoPhase({ secs, elig, view, input, isDone, onChange }) {
 function casinoTable(rows) {
   return `<div class="cas-table">${rows.map((r) => `<div class="cas-row ${r.cls || ''}"><span class="av" style="background:${r.color}">${esc(initials(r.name))}</span><b>${esc(r.name)}</b><span class="cas-mid">${r.mid || ''}</span><span class="cas-bal">${r.right || ''}</span></div>`).join('')}</div>`;
 }
+// £100 (start) = 10 pts; below that scales down to 0; every £1 of profit adds 1 pt.
+const casinoPts = (bal, start) => (bal >= start ? 10 + Math.floor((bal - start) / 100) : Math.round((bal / start) * 10));
 async function casinoFinish(title, bank, start) {
   const ps = playersSorted().filter((p) => bank[p.pid] !== undefined).sort((x, y) => bank[y.pid] - bank[x.pid]);
   stage.innerHTML = `<div class="cd"><div class="title">${esc(title)}: cashing out</div>
-    ${casinoTable(ps.map((p) => { const d = bank[p.pid] - start; return { name: p.name, color: p.color, mid: `<span class="${d >= 0 ? 'g' : 'r'}">${d >= 0 ? '+' : '−'}${gbp(Math.abs(d))}</span>`, right: gbp(bank[p.pid]) }; }))}
-    <div class="subtitle">Every £1 you finish with is worth 1 point.</div></div>`;
-  ps.forEach((p) => awardEach(p.pid, Math.round(bank[p.pid] / 100)));
-  setView((p) => (bank[p.pid] !== undefined ? { screen: 'wait', title: `You cashed out ${gbp(bank[p.pid])}`, msg: `${Math.round(bank[p.pid] / 100)} points` } : { screen: 'wait', title: 'Cashing out', msg: '' }));
+    ${casinoTable(ps.map((p) => { const d = bank[p.pid] - start; return { name: p.name, color: p.color, mid: `<span class="${d >= 0 ? 'g' : 'r'}">${d >= 0 ? '+' : '−'}${gbp(Math.abs(d))}</span> · ${casinoPts(bank[p.pid], start)} pts`, right: gbp(bank[p.pid]) }; }))}
+    <div class="subtitle">Finishing on £100 is worth 10 points (less if you lost money). Every £1 of profit on top is worth 1 more point.</div></div>`;
+  ps.forEach((p) => awardEach(p.pid, casinoPts(bank[p.pid], start)));
+  setView((p) => (bank[p.pid] !== undefined ? { screen: 'wait', title: `You cashed out ${gbp(bank[p.pid])}`, msg: `${casinoPts(bank[p.pid], start)} points` } : { screen: 'wait', title: 'Cashing out', msg: '' }));
   await waitControl([{ id: 'next', label: 'See results ▶' }]);
 }
 
@@ -1816,9 +1818,34 @@ const RL_OUTSIDE = [
   ['d1', '1st 12', 2, (n) => n >= 1 && n <= 12], ['d2', '2nd 12', 2, (n) => n >= 13 && n <= 24], ['d3', '3rd 12', 2, (n) => n >= 25],
   ['c1', 'Col 1', 2, (n) => n > 0 && n % 3 === 1], ['c2', 'Col 2', 2, (n) => n > 0 && n % 3 === 2], ['c3', 'Col 3', 2, (n) => n > 0 && n % 3 === 0],
 ];
-const RL_LABEL = Object.fromEntries([...RL_OUTSIDE.map((o) => [o[0], o[1]]), ...Array.from({ length: 37 }, (_, n) => ['n' + n, String(n)])]);
+// Inside-bet layout for the phone: 6 grid columns (edge, n, line, n, line, n) by rows (zero, line, then number/line rows).
+const RL_INSIDE = (() => {
+  const cells = [];
+  const add = (row, col, nums, span) => cells.push({ row, col, nums: nums.slice().sort((x, y) => x - y), span });
+  add(0, 1, [0], 5);
+  add(1, 0, [0, 1, 2, 3]); add(1, 1, [0, 1]); add(1, 2, [0, 1, 2]); add(1, 3, [0, 2]); add(1, 4, [0, 2, 3]); add(1, 5, [0, 3]);
+  for (let r = 0; r < 12; r++) {
+    const a1 = 3 * r + 1, R = 2 + 2 * r;
+    add(R, 0, [a1, a1 + 1, a1 + 2]); add(R, 1, [a1]); add(R, 2, [a1, a1 + 1]); add(R, 3, [a1 + 1]); add(R, 4, [a1 + 1, a1 + 2]); add(R, 5, [a1 + 2]);
+    if (r < 11) { add(R + 1, 0, [a1, a1 + 1, a1 + 2, a1 + 3, a1 + 4, a1 + 5]); add(R + 1, 1, [a1, a1 + 3]); add(R + 1, 2, [a1, a1 + 1, a1 + 3, a1 + 4]); add(R + 1, 3, [a1 + 1, a1 + 4]); add(R + 1, 4, [a1 + 1, a1 + 2, a1 + 4, a1 + 5]); add(R + 1, 5, [a1 + 2, a1 + 5]); }
+  }
+  cells.forEach((c) => { c.key = 'x:' + c.nums.join('-'); });
+  return cells;
+})();
+const RL_INSIDE_PAY = { 1: 35, 2: 17, 3: 11, 4: 8, 6: 5 };
+const RL_INSIDE_KEYS = new Set(RL_INSIDE.map((c) => c.key));
+function rlLabel(k) {
+  if (!k.startsWith('x:')) { const o = RL_OUTSIDE.find((x) => x[0] === k); return o ? o[1] : k; }
+  const ns = k.slice(2).split('-').map(Number), L = ns.length;
+  if (L === 1) return String(ns[0]);
+  if (L === 2) return `Split ${ns.join('/')}`;
+  if (L === 3) return ns[0] === 0 ? `Trio ${ns.join('/')}` : `Street ${ns[0]}–${ns[2]}`;
+  if (L === 4) return ns[0] === 0 ? 'First four' : `Corner ${ns.join('/')}`;
+  return `Six line ${ns[0]}–${ns[5]}`;
+}
+const rlValidKey = (k) => RL_INSIDE_KEYS.has(k) || RL_OUTSIDE.some((o) => o[0] === k);
 function rlPayout(key, n) {
-  if (key[0] === 'n') return +key.slice(1) === n ? 35 : -1;
+  if (key.startsWith('x:')) { const ns = key.slice(2).split('-').map(Number); return ns.includes(n) ? RL_INSIDE_PAY[ns.length] : -1; }
   const o = RL_OUTSIDE.find((x) => x[0] === key);
   return o && o[3](n) ? o[2] : -1;
 }
@@ -1877,7 +1904,7 @@ GAMES.roulette = async function () {
           if (tot > Math.min(bank[pid], MAX_STAKE)) { note[pid] = "You can't afford last spin's bets"; return true; }
           bets[pid] = { ...last[pid] }; return true;
         }
-        if (v.startsWith('bet:') && RL_LABEL[v.slice(4)]) {
+        if (v.startsWith('bet:') && rlValidKey(v.slice(4))) {
           const k = v.slice(4), st = staked(pid), c = chip[pid];
           if (st + c > MAX_STAKE) { note[pid] = 'Max stake is £500 per spin'; return true; }
           if (st + c > bank[pid]) { note[pid] = "You haven't got enough money for that chip"; return true; }
@@ -1905,7 +1932,7 @@ GAMES.roulette = async function () {
     const out = {};
     elig.forEach((pid) => {
       let ret = 0, st = 0, wins = [];
-      for (const [k, s] of Object.entries(bets[pid])) { st += s; const m = rlPayout(k, n); if (m >= 0) { ret += s * (m + 1); wins.push(`${RL_LABEL[k]} ${gbp(s)}→${gbp(s * (m + 1))}`); } }
+      for (const [k, s] of Object.entries(bets[pid])) { st += s; const m = rlPayout(k, n); if (m >= 0) { ret += s * (m + 1); wins.push(`${rlLabel(k)} ${gbp(s)}→${gbp(s * (m + 1))}`); } }
       bank[pid] += ret - st;
       out[pid] = { st, net: ret - st, wins };
     });
@@ -2802,15 +2829,24 @@ function drawMain2(v) {
   } else if (v.screen === 'roulette') {
     const bets = v.bets || {}, b = (k) => (bets[k] ? `<i>${gbp(bets[k])}</i>` : '');
     const locked = v.title.startsWith('Bets locked');
-    const nums = Array.from({ length: 12 }, (_, r) => [1, 2, 3].map((c) => r * 3 + c)).flat();
     m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Balance <b>${gbp(v.bal)}</b> · On the table <b>${gbp(v.staked)}</b></div>
       ${v.note ? `<div class="cas-note">${esc(v.note)}</div>` : ''}
       ${locked ? '<p>Watch the wheel on the TV</p>' : `<div class="chiprow">${v.chips.map((c) => `<button data-v="chip:${c}" class="chip ${c === v.chip ? 'on' : ''}">${gbp(c)}</button>`).join('')}</div>
       <div class="cas-acts">${v.canRepeat ? '<button data-v="repeat" class="btn ghost">↻ Same as last spin</button>' : ''}<button data-v="clear" class="btn ghost">Clear</button><button data-v="done" class="btn">${v.staked ? 'Done ✓' : 'No bet this spin'}</button></div>
       <div class="rl-out">${RL_OUTSIDE.map((o) => `<button data-v="bet:${o[0]}" class="${o[0] === 'red' ? 'red' : o[0] === 'black' ? 'black' : ''}">${o[1]}${b(o[0])}</button>`).join('')}</div>
-      <div class="rl-nums"><button data-v="bet:n0" class="green zero">0${b('n0')}</button>${nums.map((n) => `<button data-v="bet:n${n}" class="${rlColor(n)}">${n}${b('n' + n)}</button>`).join('')}</div>
+      <div class="rl-zoombar"><span>Zoom</span><button data-z="-1">−</button><b id="rlZ">${Math.round((P.rlZoom || 1) * 100)}%</b><button data-z="1">＋</button><span class="hint">Tap a line between numbers for a split, a corner for 4 numbers, the left edge for a street (or six line between rows)</span></div>
+      <div class="rl-zoomwrap" id="rlZW"><div class="rl-ins" id="rlIns" style="--z:${P.rlZoom || 1}">${RL_INSIDE.map((c) => { const one = c.nums.length === 1; const cls = one ? 'num ' + rlColor(c.nums[0]) : 'ln ' + (c.col === 0 ? 'edge' : ''); return `<button data-v="bet:${c.key}" class="${cls}" style="grid-row:${c.row + 1};grid-column:${c.col + 1}${c.span ? ' / span ' + c.span : ''}">${one ? c.nums[0] : ''}${bets[c.key] ? `<i>${gbp(bets[c.key])}</i>` : ''}</button>`; }).join('')}</div></div>
+      ${Object.keys(bets).length ? `<div class="rl-mybets">${Object.entries(bets).map(([k, s]) => `<span>${esc(rlLabel(k))} <b>${gbp(s)}</b></span>`).join('')}</div>` : ''}
 `}`;
     m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
+    const zw = $('#rlZW'); if (zw && P.rlScrollX) zw.scrollLeft = P.rlScrollX;
+    if (zw) zw.onscroll = () => { P.rlScrollX = zw.scrollLeft; };
+    m.querySelectorAll('[data-z]').forEach((btn) => {
+      btn.onclick = () => {
+        const Z = [1, 1.5, 2, 2.6]; const i = Math.max(0, Math.min(Z.length - 1, Z.indexOf(P.rlZoom || 1) + Number(btn.dataset.z)));
+        P.rlZoom = Z[i]; $('#rlIns').style.setProperty('--z', P.rlZoom); $('#rlZ').textContent = Math.round(P.rlZoom * 100) + '%';
+      };
+    });
   } else if (v.screen === 'chipbet') {
     const locked = v.title.endsWith('✓');
     m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Balance <b>${gbp(v.bal)}</b></div>

@@ -1,6 +1,6 @@
 # Family Christmas Games
 
-The TV is the host and everyone's phone is their controller. There are 29 games, from Millionaire and The Chase to Checkers, Blackjack and Roulette. Up to 8 players, playing as individuals or in 2–4 teams.
+The TV is the host and everyone's phone is their controller. There are 30 games, from Millionaire and The Chase to Blackjack, Roulette and Match the Drinks. Up to 8 players, playing as individuals or in 2–4 teams.
 
 ## Put it online (GitHub Pages, free)
 1. Create a new **public** repo on GitHub, e.g. `xmas-games`.

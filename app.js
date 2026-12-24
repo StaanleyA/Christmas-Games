@@ -469,6 +469,8 @@ const GAME_LIST = [
     how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Single-zero wheel. Number 35/1 · split 17/1 · street or trio 11/1 · corner or first four 8/1 · six line 5/1 · dozens and columns 2/1 · red/black, odd/even, 1–18/19–36 evens. Zoom in on your phone to hit the lines.', '10 spins. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
+  { id: 'drinks', name: 'Match the Drinks', ico: '🍹', desc: 'Crack the hidden order', c1: '#2E4C8C',
+    how: ['The TV hides the drinks in a secret order. You get the same drinks, jumbled, on your phone.', 'Tap two drinks to swap them, then press Check. You only find out HOW MANY are in the right place, not which ones.', '3 rounds (5, 6, then 7 drinks). Solve it in fewer checks for more points, plus a bonus for 1st and 2nd to crack it.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
     how: ['We asked 100 people a question. Type the answer you think most people gave.', 'You score one point for every person who gave the same answer.', 'Aim for the top answer!'] },
   { id: 'blankety', name: 'Blankety Blank', ico: '✏️', desc: 'Fill in the blank', c1: '#2E4C8C',
@@ -2090,6 +2092,73 @@ GAMES.blackjack = async function () {
   await casinoFinish('Blackjack', bank, START);
 };
 
+/* ---------------- MATCH THE DRINKS ---------------- */
+const DRINKS = ['🍺', '🍷', '🥤', '🧃', '☕', '🍸', '🥛', '🍹', '🧋', '🍾'];
+GAMES.drinks = async function () {
+  const ROUNDS = [5, 6, 7], SECS = 150;
+  for (let r = 0; r < ROUNDS.length; r++) {
+    const n = ROUNDS[r];
+    const items = shuffle(DRINKS.slice()).slice(0, n);
+    const target = shuffle(Array.from({ length: n }, (_, i) => i));
+    const elig = connectedPids();
+    const st = {};
+    const t0 = performance.now();
+    elig.forEach((pid) => {
+      let s; do { s = shuffle(target.slice()); } while (s.every((x, i) => x === target[i]));
+      st[pid] = { start: s, hist: [], solved: false, time: 0, best: 0 };
+    });
+    const order = [];
+    const render = () => {
+      $('#drTable').innerHTML = casinoTable(playersSorted().filter((p) => st[p.pid]).map((p) => {
+        const s = st[p.pid], last = s.hist[s.hist.length - 1];
+        return { name: p.name, color: p.color, cls: s.solved ? 'locked' : '', mid: s.solved ? `<span class="g">✅ Solved in ${s.hist.length} check${s.hist.length > 1 ? 's' : ''} · ${s.time.toFixed(0)}s</span>` : last ? `last check <b>${last.c}/${n}</b>` : '<span class="hint">swapping…</span>', right: `${s.hist.length} check${s.hist.length === 1 ? '' : 's'}` };
+      }));
+    };
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Round ${r + 1} of ${ROUNDS.length} · ${n} drinks</div>
+      <div class="title" style="font-size:1.8em">Match the hidden order</div>
+      <div class="dr-tv" id="drTarget">${target.map(() => '<span class="dr-cup qcup">?</span>').join('')}</div>
+      <div class="dr-tv dim">${items.map((e) => `<span class="dr-cup">${e}</span>`).join('')}</div>
+      <div class="subtitle" style="margin:0">Swap the drinks on your phone and press Check. You'll only find out <b>how many</b> are in the right place.</div>
+      <div id="drTable" style="width:min(80vw,44em)"></div>
+      <div style="width:min(70vw,40em)">${timerHTML()}</div><div class="banner" id="banner"></div></div>`;
+    render();
+    await casinoPhase({
+      secs: SECS, elig, isDone: (pid) => st[pid].solved, onChange: render,
+      view: (p) => {
+        const s = st[p.pid];
+        return { screen: 'drinks', round: r, title: s.solved ? `🎉 Solved in ${s.hist.length} checks!` : 'Match the drinks', items, start: s.start, hist: s.hist.slice(-8), solved: s.solved, n, total: s.hist.length };
+      },
+      input: (p, v) => {
+        const s = st[p.pid];
+        const arr = v.split(',').map(Number);
+        if (arr.length !== n || new Set(arr).size !== n || arr.some((x) => !(x >= 0 && x < n))) return false;
+        const c = arr.filter((x, i) => x === target[i]).length;
+        s.hist.push({ arr, c }); s.best = Math.max(s.best, c);
+        if (c === n) { s.solved = true; s.time = (performance.now() - t0) / 1000; order.push(p.pid); SFX.good(); }
+        else SFX.reveal();
+        return true;
+      },
+    });
+    // reveal + score
+    $('#drTarget').innerHTML = target.map((i) => `<span class="dr-cup pop">${items[i]}</span>`).join('');
+    const pts = {};
+    elig.forEach((pid) => {
+      const s = st[pid];
+      if (s.solved) { const place = order.indexOf(pid); pts[pid] = 100 + Math.max(0, 100 - (s.hist.length - 1) * 8) + (place === 0 ? 50 : place === 1 ? 25 : 0); }
+      else pts[pid] = s.best * 10;
+      awardEach(pid, pts[pid]);
+    });
+    banner(order.length ? `🏆 <span class="y">${esc(pname(order[0]))}</span> cracked it first!` : 'Nobody cracked it! Here was the order.');
+    render();
+    setView((p) => {
+      const s = st[p.pid];
+      if (!s) return { screen: 'wait', title: 'Round over', msg: '' };
+      return { screen: 'wait', title: s.solved ? `✅ Solved! +${pts[p.pid]}` : `⏱️ Time! +${pts[p.pid]}`, msg: `The order was ${target.map((i) => items[i]).join(' ')}` };
+    });
+    await autoNext(r < ROUNDS.length - 1 ? 'Next round ▶' : 'See results ▶', 8);
+  }
+};
+
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
   const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
@@ -2861,6 +2930,37 @@ function drawMain2(v) {
       <div class="bj-cards big">${v.cards.map(pc).join('')}</div><div class="cas-betbig">${v.total}${v.soft ? '<small> soft</small>' : ''}</div>
       ${v.live ? `<div class="bj-acts"><button data-v="hit" class="btn">Hit</button><button data-v="stand" class="btn ghost">Stand</button>${v.canDouble ? `<button data-v="double" class="btn ghost">Double (+${gbp(v.bet)})</button>` : ''}</div>` : '<p>Watch the TV</p>'}`;
     m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
+  } else if (v.screen === 'drinks') {
+    if (!P.dr || P.dr.round !== v.round + ':' + v.items.join('')) P.dr = { round: v.round + ':' + v.items.join(''), arr: v.start.slice(), sel: -1 };
+    const D = P.dr;
+    const last = v.hist[v.hist.length - 1];
+    m.innerHTML = `<h2>${esc(v.title)}</h2>
+      ${v.solved ? '<p>Watch the TV for the others</p>' : '<p class="hint">Tap a drink, then tap another to swap them</p>'}
+      <div class="dr-row" id="drRow"></div>
+      ${v.solved ? '' : `<button class="btn" id="drCheck" style="width:100%;margin-top:.8em">Check (${v.total} so far)</button>`}
+      ${last ? `<div class="dr-last">${last.c === v.n ? '🎉 All correct!' : `<b>${last.c}</b> of ${v.n} in the right place`}</div>` : ''}
+      <div class="dr-hist">${v.hist.slice().reverse().map((h) => `<div><span>${h.arr.map((i) => v.items[i]).join('')}</span><b>${h.c}</b></div>`).join('')}</div>`;
+    const drawRow = () => {
+      $('#drRow').innerHTML = D.arr.map((x, i) => `<button data-i="${i}" class="${D.sel === i ? 'sel' : ''}" ${v.solved ? 'disabled' : ''}>${v.items[x]}</button>`).join('');
+      $('#drRow').querySelectorAll('[data-i]').forEach((b) => {
+        b.onclick = () => {
+          const i = +b.dataset.i;
+          if (D.sel === -1) D.sel = i;
+          else if (D.sel === i) D.sel = -1;
+          else { [D.arr[D.sel], D.arr[i]] = [D.arr[i], D.arr[D.sel]]; D.sel = -1; try { navigator.vibrate && navigator.vibrate(15); } catch (e) { /* ignore */ } }
+          drawRow();
+        };
+      });
+    };
+    drawRow();
+    const ck = $('#drCheck');
+    if (ck) ck.onclick = () => {
+      const prev = v.hist[v.hist.length - 1];
+      if (prev && prev.arr.join(',') === D.arr.join(',')) { ck.textContent = 'Same as your last check, swap something first'; return; }
+      ck.disabled = true; ck.textContent = 'Checking…';
+      sendInput({ kind: 'answer', value: D.arr.join(',') });
+      setTimeout(() => { if (ck.isConnected) { ck.disabled = false; ck.textContent = `Check (${v.total} so far)`; } }, 3000);
+    };
   } else if (v.screen === 'board') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       <div class="bpad ${v.big ? 'big' : ''} ${v.cols === 8 ? 'ckpad' : ''}" style="grid-template-columns:repeat(${v.cols},1fr)">${(v.cells || []).map((c) => `<button data-b="${c.i}" class="${esc(c.c || '')}" ${c.en ? '' : 'disabled'}>${esc(c.t || '')}</button>`).join('')}</div>`;

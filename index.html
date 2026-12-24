@@ -468,6 +468,17 @@ input{font-family:inherit}
 .rl-ins .ln i{right:auto;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%!important;padding:.15em .3em;font-size:max(.6em,9px);white-space:nowrap;box-shadow:0 0 0 1px var(--ink)}
 .rl-mybets{display:flex;flex-wrap:wrap;gap:4px;margin-top:.6em;font-size:.8em;justify-content:center}
 .rl-mybets span{background:var(--panel);border:1px solid var(--line);padding:.2em .5em}.rl-mybets b{color:var(--gold)}
+.dr-tv{display:flex;gap:.5em;justify-content:center}
+.dr-tv .dr-cup{width:min(9vw,11vh);aspect-ratio:1;display:grid;place-items:center;font-size:min(6vw,7.5vh);background:var(--panel);border:1px solid var(--line2)}
+.dr-tv .dr-cup.qcup{background:var(--navy);color:var(--gold);font-family:'Playfair Display',serif;font-weight:800;border-color:var(--gold)}
+.dr-tv.dim .dr-cup{width:min(5vw,6vh);font-size:min(3.2vw,4vh);opacity:.55;border-style:dashed}
+.dr-row{display:flex;gap:4px;justify-content:center}
+.dr-row button{flex:1;max-width:3.4em;aspect-ratio:.75;font-size:1.9em;background:var(--panel);border:1px solid var(--line2);padding:0}
+.dr-row button.sel{background:var(--sapphire);border-color:var(--gold);transform:translateY(-6px)}
+.dr-last{margin-top:.6em;font-size:1.2em}.dr-last b{color:var(--gold);font-size:1.4em}
+.dr-hist{display:flex;flex-direction:column;gap:3px;margin-top:.5em}
+.dr-hist div{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);padding:.2em .6em;font-size:1.1em}
+.dr-hist b{color:var(--gold);min-width:1.5em}
 </style>
 </head>
 <body>
@@ -477,6 +488,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=15"></script>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>

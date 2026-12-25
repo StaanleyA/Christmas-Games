@@ -395,12 +395,12 @@ function runTimer(seconds, onEnd, total = seconds) {
 }
 
 /* Everyone answers at once. Resolves with Map(pid -> {value, ms}). */
-function collect({ seconds, eligible, view, onAnswer, lockedMsg }) {
+function collect({ seconds, eligible, view, onAnswer, lockedMsg, outView }) {
   return pend((done) => {
     const answers = new Map(), t0 = performance.now(), elig = new Set(eligible);
     const allIn = () => [...elig].filter((pid) => H.players.get(pid)?.connected).every((pid) => answers.has(pid));
     const finish = () => done(answers);
-    H.viewFn = (p) => (!elig.has(p.pid) ? { screen: 'wait', title: '👀 Watch the TV', msg: 'Sit this one out' }
+    H.viewFn = (p) => (!elig.has(p.pid) ? (outView ? outView(p) : { screen: 'wait', title: '👀 Watch the TV', msg: 'Sit this one out' })
       : answers.has(p.pid) ? { screen: 'wait', title: 'Locked in ✓', msg: lockedMsg || 'Watch the TV for the answer' } : view(p));
     refreshPhones();
     H.inputHandler = (p, d) => {
@@ -477,6 +477,8 @@ const GAME_LIST = [
     how: ['We asked 100 people a question. Type an answer on your phone.', 'The FEWER people who gave your answer, the better. A pointless answer (0) scores 150.', 'A wrong answer scores nothing.'] },
   { id: 'onepct', name: 'The 1% Club', ico: '🧠', desc: 'Logic, not knowledge', c1: '#3A4250',
     how: ['Puzzles start easy (90% of people get it right) and end at the 1% question.', 'Get one wrong and you are OUT for the rest of the game.', 'Harder questions are worth more. Survive to the end for a 150 bonus.'] },
+  { id: 'traitors', name: 'The Traitors', ico: '🗡️', desc: 'Find the Traitors among you', c1: '#5B1A24',
+    how: ['Your phone secretly tells you if you are Faithful or a Traitor (1 Traitor for 4–5 players, 2 for 6–8). Keep your screen hidden!', 'Each night the Traitors secretly murder someone. At the Round Table everyone discusses, then votes to banish. The banished player reveals their role.', 'Faithful win by banishing every Traitor. Traitors win if they ever equal the Faithful in number. Needs 4+ players.'] },
   { id: 'tictactoe', name: 'Tic-Tac-Toe', ico: '⭕', desc: 'Noughts and crosses', c1: '#1E2761',
     how: ['Two players (or teams) go head to head. Tap a square on your phone to place your X or O.', 'Each match is 3 games, swapping who goes first. 20 seconds per move.', 'Win the most games to win the match (200). Winner stays on. Everyone gets a match.'] },
   { id: 'checkers', name: 'Checkers', ico: '⚫', desc: 'Draughts, head to head', c1: '#0F1A33',
@@ -2205,6 +2207,138 @@ GAMES.drinks = async function () {
   }
 };
 
+/* ---------------- THE TRAITORS ---------------- */
+GAMES.traitors = async function () {
+  const all = connectedPids();
+  if (all.length < 4) {
+    stageMsg('The Traitors needs at least 4 players', 'Get more people to join, then try again.');
+    await waitControl([{ id: 'next', label: 'Back ▶' }]);
+    return;
+  }
+  const nT = all.length >= 6 ? 2 : 1;
+  const traitors = new Set(shuffle(all.slice()).slice(0, nT));
+  const alive = new Set(all);
+  const fate = {}; // pid -> 'murdered' | 'banished'
+  const isT = (pid) => traitors.has(pid);
+  const aliveList = () => [...alive].filter((pid) => H.players.has(pid));
+  const tLeft = () => aliveList().filter(isT).length, fLeft = () => aliveList().filter((x) => !isT(x)).length;
+  const outView = (p) => (fate[p.pid] ? { screen: 'wait', title: fate[p.pid] === 'murdered' ? '💀 You were murdered' : '⚖️ You were banished', msg: 'You can watch, but no hints, no faces and no talking!' } : { screen: 'wait', title: '👀 Watch the TV', msg: '' });
+  const castle = (title, body, timed) => { stage.innerHTML = `<div class="cd trt"><div class="trt-crest">🏰</div><div class="title">${title}</div><div class="trt-body">${body || ''}</div><div style="width:min(70vw,40em)">${timed ? timerHTML() : ''}</div><div class="banner" id="banner"></div><div class="locked" id="locked"></div></div>`; };
+  const nameList = (pids) => pids.map((pid) => `<span class="chip"><span class="dot" style="background:${H.players.get(pid)?.color}"></span>${esc(pname(pid))}</span>`).join(' ');
+  const roundTableChips = () => `<div class="trt-alive">${playersSorted().filter((p) => all.includes(p.pid)).map((p) => `<span class="chip ${alive.has(p.pid) ? '' : 'dead'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${fate[p.pid] === 'murdered' ? ' 💀' : fate[p.pid] === 'banished' ? ` ⚖️ ${isT(p.pid) ? 'Traitor' : 'Faithful'}` : ''}</span>`).join('')}</div>`;
+
+  // 1. Roles
+  castle('Welcome to the castle', `There ${nT > 1 ? 'are <b>2 Traitors</b>' : 'is <b>1 Traitor</b>'} among you.<br>Look at your phone <b>secretly</b> to find out who you are.`, true);
+  await collect({
+    seconds: 60, eligible: all, lockedMsg: 'Keep it to yourself… 🤫', outView,
+    view: (p) => ({ screen: 'role', traitor: isT(p.pid), mates: isT(p.pid) ? [...traitors].filter((x) => x !== p.pid).map(pname) : [] }),
+  });
+  let round = 0;
+  const winCheck = () => (tLeft() === 0 ? 'faithful' : tLeft() >= fLeft() ? 'traitors' : null);
+  let winner = null;
+  while (!winner) {
+    round++;
+    // 2. Night
+    castle(`🌙 Night ${round}`, 'The Traitors are choosing who to murder…<br>Everyone, make your choice on your phone. Keep your screen hidden!', true);
+    $('.cd.trt').classList.add('night');
+    const opts = {};
+    const view = (p) => {
+      const pid = p.pid;
+      if (isT(pid)) {
+        opts[pid] = aliveList().filter((x) => !isT(x));
+        const mates = aliveList().filter((x) => isT(x) && x !== pid);
+        return { screen: 'choice', title: '🌙 Night', note: `🗡️ Choose who to MURDER${mates.length ? ` (with ${mates.map(pname).join(', ')})` : ''}`, options: opts[pid].map((x, k) => ({ L: String(k + 1), text: pname(x) })) };
+      }
+      opts[pid] = aliveList().filter((x) => x !== pid);
+      return { screen: 'choice', title: '🌙 Night', note: '🕯️ Who do you suspect most?', options: opts[pid].map((x, k) => ({ L: String(k + 1), text: pname(x) })) };
+    };
+    const night = await collect({ seconds: 45, eligible: aliveList(), view, outView, lockedMsg: 'Sleep tight… 😴' });
+    const picks = [];
+    for (const [pid, a] of night) if (isT(pid) && opts[pid] && opts[pid][a.value]) picks.push(opts[pid][a.value]);
+    let victim = null;
+    const cand = aliveList().filter((x) => !isT(x));
+    if (picks.length) {
+      const cnt = {}; picks.forEach((x) => { cnt[x] = (cnt[x] || 0) + 1; });
+      const top = Math.max(...Object.values(cnt));
+      const tops = Object.keys(cnt).filter((x) => cnt[x] === top);
+      victim = tops[rand(tops.length)];
+    } else if (cand.length) victim = cand[rand(cand.length)];
+    // 3. Breakfast
+    castle('☀️ Breakfast', 'Everyone wakes up… but someone is missing.');
+    setView((p) => (alive.has(p.pid) ? { screen: 'wait', title: '☀️ Breakfast', msg: 'Who didn\'t make it?' } : outView(p)));
+    await sleep(3500);
+    if (victim) {
+      alive.delete(victim); fate[victim] = 'murdered'; SFX.bad();
+      $('.trt-body').innerHTML = `<div class="trt-reveal pop">💀 <b>${esc(pname(victim))}</b> was murdered in the night.</div>`;
+      setView((p) => (p.pid === victim ? outView(p) : alive.has(p.pid) ? { screen: 'wait', title: `💀 ${pname(victim)} was murdered`, msg: 'Head to the Round Table…' } : outView(p)));
+    }
+    winner = winCheck();
+    if (winner) break;
+    await waitControl([{ id: 'next', label: 'To the Round Table ▶' }]);
+    // 4. Round Table discussion
+    const DISC = HARD() ? 150 : 180;
+    castle('⚔️ The Round Table', `Discuss! Who do you think the Traitor${nT > 1 ? 's are' : ' is'}?${roundTableChips()}`, true);
+    setView((p) => (alive.has(p.pid) ? { screen: 'wait', title: '⚔️ Round Table', msg: 'Talk it out. Voting opens soon.' } : outView(p)));
+    await pend((done) => {
+      setControls([{ id: 'vote', label: 'Start the vote ▶' }]);
+      H.onControl = () => done();
+      const stop = runTimer(DISC, done);
+      return () => { stop(); H.onControl = null; setControls([]); };
+    });
+    // 5. Vote (with one re-vote on a tie)
+    let pool = aliveList(), voters = aliveList(), banished = null;
+    for (let attempt = 0; attempt < 2 && !banished; attempt++) {
+      castle(attempt ? '⚖️ Tie! Vote again' : '⚖️ Time to vote', `${attempt ? `Only between: ${nameList(pool)}` : 'Vote on your phone for who to banish.'}${roundTableChips()}`, true);
+      const vo = {};
+      const votes = await collect({
+        seconds: 45, eligible: voters, outView, lockedMsg: 'Vote cast 🗳️',
+        view: (p) => { vo[p.pid] = pool.filter((x) => x !== p.pid); return { screen: 'choice', title: '⚖️ Banish who?', note: attempt ? 'Re-vote: tied players only' : 'Your vote will be shown to everyone', options: vo[p.pid].map((x, k) => ({ L: String(k + 1), text: pname(x) })) }; },
+      });
+      setView((p) => (alive.has(p.pid) ? { screen: 'wait', title: '🗳️ Votes are in', msg: 'Watch the TV…' } : outView(p)));
+      const tally = {}, lines = [];
+      castle('⚖️ The votes', '<div class="trt-votes" id="trtv"></div>');
+      for (const pid of voters) {
+        const a = votes.get(pid); const tgt = a && vo[pid] ? vo[pid][a.value] : null;
+        if (tgt) tally[tgt] = (tally[tgt] || 0) + 1;
+        lines.push(`<div class="pop"><b>${esc(pname(pid))}</b> voted for <span class="y">${tgt ? esc(pname(tgt)) : '(no vote)'}</span></div>`);
+        $('#trtv').innerHTML = lines.join(''); SFX.reveal();
+        await sleep(1400);
+      }
+      const ks = Object.keys(tally);
+      if (!ks.length) { banished = null; break; }
+      const top = Math.max(...Object.values(tally)), tops = ks.filter((x) => tally[x] === top);
+      if (tops.length === 1) banished = tops[0];
+      else if (attempt === 0) { pool = tops; voters = aliveList().filter((x) => !tops.includes(x)); if (!voters.length) voters = aliveList(); banner(`Tie between ${tops.map(pname).join(' & ')}!`); await sleep(2500); }
+      else { banished = tops[rand(tops.length)]; banner('Still tied… the castle decides 🎲'); await sleep(2500); }
+    }
+    if (banished) {
+      const wasT = isT(banished);
+      castle('⚖️ Banished', `<div class="trt-reveal"><b>${esc(pname(banished))}</b>, you have been banished.<br>Please reveal who you are…</div>`);
+      setView((p) => (p.pid === banished ? { screen: 'wait', title: '⚖️ You have been banished', msg: 'Your role is being revealed on the TV…' } : alive.has(p.pid) ? { screen: 'wait', title: `${pname(banished)} is…`, msg: '🥁' } : outView(p)));
+      await sleep(3500);
+      alive.delete(banished); fate[banished] = 'banished';
+      $('.trt-body').innerHTML = `<div class="trt-role ${wasT ? 'red' : 'blue'} pop">${esc(pname(banished))} was a<br><b>${wasT ? '🗡️ TRAITOR' : '🛡️ FAITHFUL'}</b></div>`;
+      if (wasT) SFX.good(); else SFX.bad();
+      setView((p) => (p.pid === banished ? outView(p) : alive.has(p.pid) ? { screen: 'wait', title: `${pname(banished)} was ${wasT ? 'a TRAITOR 🗡️' : 'FAITHFUL 🛡️'}`, msg: wasT ? 'Got one!' : 'Oh no…' } : outView(p)));
+    } else { castle('Nobody was banished', 'No votes were cast.'); }
+    winner = winCheck();
+    if (winner) { await sleep(3000); break; }
+    await waitControl([{ id: 'next', label: 'Night falls… ▶' }]);
+  }
+  // 6. Ending
+  const tNames = [...traitors].map(pname).join(' & ');
+  const winners = all.filter((pid) => (winner === 'traitors' ? isT(pid) : !isT(pid)));
+  winners.forEach((pid) => awardEach(pid, alive.has(pid) ? (winner === 'traitors' ? 400 : 300) : 100));
+  SFX.good();
+  castle(winner === 'traitors' ? '🗡️ The Traitors win!' : '🛡️ The Faithful win!', `<div class="trt-reveal">The Traitor${nT > 1 ? 's were' : ' was'} <b class="y">${esc(tNames)}</b>.</div>${roundTableChips()}
+    <div class="subtitle">Winners still in the game: ${winner === 'traitors' ? 400 : 300} pts · winners who were murdered or banished: 100 pts</div>`);
+  setView((p) => {
+    const won = winners.includes(p.pid);
+    return { screen: 'wait', title: won ? '🏆 You won!' : 'You lost', msg: `The Traitor${nT > 1 ? 's were' : ' was'} ${tNames}` };
+  });
+  await waitControl([{ id: 'next', label: 'See results ▶' }]);
+};
+
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
   const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
@@ -3099,6 +3233,17 @@ function drawMain2(v) {
       sendInput({ kind: 'answer', value: D.arr.join(',') });
       setTimeout(() => { if (ck.isConnected) { ck.disabled = false; ck.textContent = `Check (${v.total} so far)`; } }, 3000);
     };
+  } else if (v.screen === 'role') {
+    m.innerHTML = `<h2>Your secret role</h2><p class="hint">Make sure nobody can see your screen</p>
+      <div class="rolecard" id="rolecard"><span>👆 Press and hold to reveal</span></div>
+      <button class="btn" id="roleok" style="width:100%;margin-top:1em">I've seen it ✓</button>`;
+    const rc = $('#rolecard');
+    const show = () => { rc.className = 'rolecard ' + (v.traitor ? 'red' : 'blue'); rc.innerHTML = v.traitor ? `<b>🗡️ TRAITOR</b><small>${v.mates.length ? 'Your fellow Traitor: ' + v.mates.map(esc).join(', ') : 'You are the only Traitor'}</small><small>Murder the Faithful at night. Don't get caught.</small>` : '<b>🛡️ FAITHFUL</b><small>Find and banish the Traitors.</small>'; };
+    const hide = () => { rc.className = 'rolecard'; rc.innerHTML = '<span>👆 Press and hold to reveal</span>'; };
+    rc.addEventListener('pointerdown', (e) => { e.preventDefault(); show(); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => rc.addEventListener(ev, hide));
+    rc.oncontextmenu = (e) => e.preventDefault();
+    $('#roleok').onclick = () => sendInput({ kind: 'answer', value: 1 });
   } else if (v.screen === 'board') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       <div class="bpad ${v.big ? 'big' : ''} ${v.cols === 8 ? 'ckpad' : ''}" style="grid-template-columns:repeat(${v.cols},1fr)">${(v.cells || []).map((c) => `<button data-b="${c.i}" class="${esc(c.c || '')}" ${c.en ? '' : 'disabled'}>${esc(c.t || '')}</button>`).join('')}</div>`;

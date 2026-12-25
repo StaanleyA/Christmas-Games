@@ -508,11 +508,15 @@ input{font-family:inherit}
 .rolecard b{font-family:'Playfair Display',serif;font-size:2em}
 .rolecard small{color:var(--mist);font-size:.95em}
 .rolecard.red{background:#5B1A24;border:2px solid #E07A7A}.rolecard.blue{background:var(--sapphire);border:2px solid var(--gold)}
+.usc{display:flex;gap:1.4em;flex-wrap:wrap;justify-content:center;max-width:92vw}
+.uword{display:flex;gap:.3em}
+.utile{width:min(4.6vw,8vh);aspect-ratio:1;display:grid;place-items:center;background:var(--navy);border:1px solid var(--gold);color:var(--mist);font-family:'Playfair Display',serif;font-weight:800;font-size:min(3vw,5.2vh)}
+.utile.on{background:var(--verd);border-color:var(--verd-hi)}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '41';
+  var V = '42';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -531,7 +535,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=41"></script>
-<script src="app.js?v=41"></script>
+<script src="questions.js?v=42"></script>
+<script src="app.js?v=42"></script>
 </body>
 </html>

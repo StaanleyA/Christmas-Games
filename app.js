@@ -514,6 +514,10 @@ const GAME_LIST = [
     how: ['An international dialling code appears on the TV, like +234.', 'Pick the country it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'riddler', name: 'The Riddler', ico: '🎩', desc: 'Solve the riddle', c1: '#1F6B66',
     how: ['A riddle appears on the TV. Type your answer on your phone, as many guesses as you like.', 'The faster you solve it, the more points: 100 at the start, dropping to 30.', 'Stuck? Tap "Get a hint" on your phone, but it costs 30 points. After 30 seconds everyone gets the hint for free. 8 riddles per game.'] },
+  { id: 'biblebook', name: 'Guess the Book of the Bible', ico: '📜', desc: '5 clues, 1 book', c1: '#5B1A24',
+    how: ['Clues about a book of the Bible appear one at a time, hardest first (all 66 books).', 'Type your guess on your phone as often as you like. For numbered books the number must be right: 1 Kings is not 2 Kings!', 'Get it after clue 1 for 100 points, down to 20 after the last clue.'] },
+  { id: 'unscramble', name: 'Unscramble the Country', ico: '🔀', desc: 'Jumbled letters → country', c1: '#2E4C8C',
+    how: ["A country's name appears with its letters jumbled up (each word scrambled separately).", 'Type the country on your phone as often as you like. On Normal, the first letter of each word is shown halfway through.', '10 countries. The faster you solve it, the more points (100 down to 30).'] },
   { id: 'bible', name: 'Guess the Bible Character', ico: '📖', desc: '5 clues, 1 person', c1: '#1E2761',
     how: ['Five clues about a Bible character appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'biblequote', name: 'Who Said It? (Bible)', ico: '🗣️', desc: 'Famous Bible quotes', c1: '#3A4250',
@@ -2503,7 +2507,7 @@ GAMES.hangman = async function () {
 };
 
 /* ---------------- GUESS THE COUNTRY ---------------- */
-async function clueGame({ key, items, noun, unit = 'fact', question, placeholder, logLabel, reveal }) {
+async function clueGame({ key, items, noun, unit = 'fact', question, placeholder, logLabel, reveal, match }) {
   const cs = freshPick(key, items, 6);
   const PTS = [100, 80, 60, 40, 20];
   for (let n = 0; n < cs.length; n++) {
@@ -2525,7 +2529,7 @@ async function clueGame({ key, items, noun, unit = 'fact', question, placeholder
       const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { wrongN[p.pid] = (wrongN[p.pid] || 0); lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
       lastT[p.pid] = now;
       const g = String(d.value || '').trim();
-      if (g && fuzzyMatch(g, names)) { const pts = PTS[shown - 1]; solved.set(p.pid, { pts, fact: shown }); awardEach(p.pid, pts); SFX.lock(); }
+      if (g && (match ? match(g, c) : fuzzyMatch(g, names))) { const pts = PTS[shown - 1]; solved.set(p.pid, { pts, fact: shown }); awardEach(p.pid, pts); SFX.lock(); }
       else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
       chips(); sendView(p);
     };
@@ -2565,6 +2569,73 @@ GAMES.bible = () => clueGame({
 });
 
 /* ---------------- GUESS THE SUPERHERO (Marvel / DC / Combined) ---------------- */
+// Numbered books must match the number exactly (1 Samuel ≠ 2 Samuel), then the name loosely.
+function bibleBookMatch(g, c) {
+  const numOf = (s) => {
+    const m = String(s).trim().toLowerCase().match(/^(1|2|3|i{1,3}|first|second|third|1st|2nd|3rd)\b\s*/);
+    if (!m) return { n: 0, rest: String(s) };
+    const n = { 1: 1, i: 1, first: 1, '1st': 1, 2: 2, ii: 2, second: 2, '2nd': 2, 3: 3, iii: 3, third: 3, '3rd': 3 }[m[1]];
+    return { n, rest: String(s).trim().slice(m[0].length) };
+  };
+  const G = numOf(g);
+  return [c.name, ...(c.alt || [])].some((nm) => { const A = numOf(nm); return A.n === G.n && fuzzyMatch(G.rest, [A.rest]); });
+}
+GAMES.biblebook = () => clueGame({
+  key: 'biblebook', items: window.QUESTIONS.bibleBooks, noun: 'Book', unit: 'clue',
+  question: '📖 Which book of the Bible?', placeholder: 'e.g. Genesis or 1 Kings',
+  logLabel: (c) => 'Bible book', reveal: (c) => `It was <span class="y">${esc(c.name)}</span>`, match: bibleBookMatch,
+});
+
+/* ---------------- UNSCRAMBLE THE COUNTRY ---------------- */
+const COUNTRY_ALTS = { 'United Kingdom': ['UK', 'Great Britain', 'Britain'], 'United States': ['USA', 'US', 'America', 'United States of America'], 'Czech Republic': ['Czechia'], 'United Arab Emirates': ['UAE'], 'Ivory Coast': ["Cote d'Ivoire"], Eswatini: ['Swaziland'], 'Republic of the Congo': ['Congo'], Myanmar: ['Burma'] };
+GAMES.unscramble = async function () {
+  const names = Object.keys(REGION_OF).filter((n) => /^[A-Za-z ]+$/.test(n));
+  const picks = freshPick('unscramble', names, 10);
+  const SECS = hardT(45, 0.75);
+  const scrambleWord = (w) => { if (w.length < 2) return w; let s; let tries = 0; do { s = shuffle(w.split('')).join(''); } while (s === w && ++tries < 20); return s; };
+  for (let n = 0; n < picks.length; n++) {
+    const name = picks[n], answers = [name, ...(COUNTRY_ALTS[name] || [])];
+    const words = name.toUpperCase().split(' ');
+    const scr = words.map(scrambleWord);
+    const tiles = (ws, cls = '') => `<div class="usc">${ws.map((w) => `<div class="uword">${w.split('').map((ch) => `<span class="utile ${cls}">${ch}</span>`).join('')}</div>`).join('')}</div>`;
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Country ${n + 1} of ${picks.length} · ${words.length > 1 ? words.length + ' words' : name.length + ' letters'} · guess as often as you like</div>
+      <div id="uscr">${tiles(scr)}</div><div class="subtitle" id="uhint"></div>
+      <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
+    let hint = '';
+    const t0 = performance.now();
+    const ptsNow = () => Math.max(30, Math.round(100 - 70 * ((performance.now() - t0) / 1000) / SECS));
+    const chips = () => { $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ' ✓' : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join(''); };
+    const allDone = () => connectedPids().every((pid) => solved.has(pid));
+    H.viewFn = (p) => (solved.has(p.pid) ? { screen: 'wait', title: `✅ Got it! +${solved.get(p.pid)}`, msg: 'Keep it secret… waiting for the others' }
+      : { screen: 'text', title: '🔀 Unscramble the country', letters: scr.join(' ').split(''), msg: lastMsg[p.pid] || (hint ? `💡 ${hint}` : 'Type the country. Guess as many times as you like.'), n: wrongN[p.pid] || 0, k: tick[p.pid] || 0, maxLen: 40, placeholder: 'Country' });
+    chips(); refreshPhones();
+    await pend((done) => {
+      H.inputHandler = (p, d) => {
+        if (d.kind !== 'answer' || solved.has(p.pid)) return;
+        const now = Date.now(); if (lastT[p.pid] && now - lastT[p.pid] < 1000) { lastMsg[p.pid] = '⏳ Too quick! Wait a second, then try again.'; tick[p.pid] = (tick[p.pid] || 0) + 1; sendView(p); return; }
+        lastT[p.pid] = now;
+        const g = String(d.value || '').trim();
+        if (g && fuzzyMatch(g, answers)) { const pts = ptsNow(); solved.set(p.pid, pts); awardEach(p.pid, pts); SFX.lock(); }
+        else { lastG[p.pid] = g; wrongN[p.pid] = (wrongN[p.pid] || 0) + 1; lastMsg[p.pid] = `❌ Not “${g || '…'}”. Try again!`; }
+        chips(); sendView(p);
+        if (allDone()) done();
+      };
+      setControls([{ id: 'next', label: 'Reveal answer ▶' }]);
+      H.onControl = () => done();
+      const ht = HARD() ? null : setTimeout(() => { hint = `It starts with ${words.map((w) => w[0]).join(' … ')}`; $('#uhint').textContent = '💡 ' + hint; SFX.reveal(); refreshPhones(); }, SECS * 500);
+      const stop = runTimer(SECS, done);
+      return () => { stop(); clearTimeout(ht); H.inputHandler = null; H.onControl = null; setControls([]); };
+    });
+    $('#uscr').innerHTML = tiles(words, 'on');
+    SFX.good();
+    logQ(`Unscramble: ${scr.join(' ')}`, name, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
+    banner(`It was <span class="y">${esc(name)}</span>${solved.size ? ` · solved by ${[...solved.keys()].map(pname).join(', ')}` : ''}`);
+    setView((p) => { const s = solved.get(p.pid); return s ? { screen: 'wait', title: `✅ ${name}! +${s}`, msg: '' } : { screen: 'wait', title: `It was ${name}`, msg: 'No points this time' }; });
+    await autoNext(n < picks.length - 1 ? 'Next country ▶' : 'See results ▶');
+  }
+};
+
 GAMES.superhero = async function () {
   stage.innerHTML = `<div class="center"><div style="font-size:5em" class="pop">🦸</div><div class="title">Pick your universe</div>
     <div class="subtitle">Host or captain: choose Marvel, DC or Combined</div></div>`;

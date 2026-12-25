@@ -132,8 +132,9 @@ input{font-family:inherit}
 
 /* catchphrase */
 .cp{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em}
-.cpboard{position:relative;width:min(70vw,60vh*1.6);aspect-ratio:16/9;overflow:hidden;background:var(--mist);display:grid;place-items:center;border:1px solid var(--line2)}
-.cpboard .emoji{font-size:min(16vw,22vh);line-height:1;letter-spacing:.05em}
+.cpboard{position:relative;width:min(86vw,68vh*1.78);aspect-ratio:16/9;overflow:hidden;background:var(--mist);display:grid;place-items:center;border:1px solid var(--line2)}
+.cpboard .emoji{font-size:min(23vw,34vh);line-height:1;letter-spacing:.02em;white-space:nowrap}
+.cpboard .emoji.long{font-size:min(17vw,26vh)}
 .cpgrid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
 .cpgrid div{background:var(--sapphire);border:1px solid var(--ink);transition:opacity .6s,transform .6s;display:grid;place-items:center;font-family:var(--display);font-size:2.5em;color:rgba(232,236,243,.3);font-weight:700}
 .cpgrid div.gone{opacity:0;transform:scale(.6)}
@@ -489,6 +490,6 @@ input{font-family:inherit}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js?v=16"></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

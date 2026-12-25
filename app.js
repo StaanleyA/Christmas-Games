@@ -972,7 +972,7 @@ GAMES.catchphrase = async function () {
     const locked = new Set();
     stage.innerHTML = `<div class="cp">
       <div class="subtitle" style="margin:0">Clue ${n + 1} of ${clues.length}</div>
-      <div class="cpboard"><div class="emoji">${esc(c.clue)}</div>
+      <div class="cpboard"><div class="emoji ${[...c.clue.replace(/[\uFE0F\u200D]/g, '')].length > 3 ? 'long' : ''}">${esc(c.clue)}</div>
         <div class="cpgrid">${Array.from({ length: 9 }, (_, i) => `<div id="t${i}">${i + 1}</div>`).join('')}</div></div>
       <div style="width:min(70vw,60vh*1.6)">${timerHTML()}</div>
       <div class="banner" id="banner">Buzz as soon as you know it!</div></div>`;

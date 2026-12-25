@@ -87,6 +87,7 @@ const H = {
   peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2,
   totals: {}, game: null, view: 'lobby', viewFn: null, controls: [], onControl: null,
   inputHandler: null, token: 0, pending: new Set(), colorIdx: 0, words: null,
+  diff: (() => { try { return localStorage.getItem('xg_diff') || 'hard'; } catch (e) { return 'hard'; } })(),
 };
 let stage = null;
 
@@ -449,8 +450,8 @@ const GAME_LIST = [
     how: ['KNOCKOUT: every round, everyone starts 3 steps ahead of the Chaser. Answer right to step towards HOME (+50 points). If the Chaser gets it right, it steps closer.', 'Reach HOME to be safe (+100). If the Chaser catches you, you are OUT.', 'If nobody gets caught, the lowest scorer that round goes out. The Chaser gets sharper every round. Last one standing wins +300.'] },
   { id: 'catchphrase', name: 'Catchphrase', ico: '🖼️', desc: 'Say what you see', c1: '#1F6B66',
     how: ['A picture clue made of emoji is hidden behind tiles, which disappear one by one.', 'Buzz on your phone as soon as you know it, then type the saying.', 'The fewer tiles revealed when you buzz, the more points. A wrong answer locks you out of that clue.'] },
-  { id: 'lingo', name: 'Lingo', ico: '🔤', desc: 'Find the 5-letter word', c1: '#3A4250',
-    how: ['Find the hidden 5-letter word. The first letter is given.', 'Buzz, then type a guess. 🟥 = right letter, right spot. 🟡 = in the word, wrong spot.', 'Fewer guesses means more points. Whoever guessed wrong sits out the next guess.'] },
+  { id: 'lingo', name: 'Lingo', ico: '🔤', desc: 'Find the 5, 6 or 7-letter word', c1: '#3A4250',
+    how: ['The captain picks 5, 6 or 7 letters. Find the hidden word (on Normal the first letter is given; on Hard you get nothing).', 'Buzz, then type a guess. 🟥 = right letter, right spot. 🟡 = in the word, wrong spot.', 'Fewer guesses means more points. Whoever guessed wrong sits out the next guess.'] },
   { id: 'countdown', name: 'Countdown', ico: '⏱️', desc: 'Letters & numbers', c1: '#0F1A33',
     how: ['Letters round: the captain picks 9 letters, then everyone types their longest word.', 'Numbers round: use the numbers to hit the target, with the keypad on your phone.', 'The last round is the Conundrum: buzz in to unscramble a 9-letter word.'] },
   { id: 'price', name: 'Price is Right', ico: '🏷️', desc: 'Guess the price', c1: '#1F6B66',
@@ -537,7 +538,7 @@ function renderLobby() {
     <div class="lobbyright">
       <div class="panel">
         <h3><span>Players (${ps.length}/8)</span>
-          <span class="seg" id="modeSeg"><button data-m="solo" class="${H.mode === 'solo' ? 'on' : ''}">Individual</button><button data-m="teams" class="${H.mode === 'teams' ? 'on' : ''}">Teams</button></span></h3>
+          <span class="seg" id="modeSeg"><button data-m="solo" class="${H.mode === 'solo' ? 'on' : ''}">Individual</button><button data-m="teams" class="${H.mode === 'teams' ? 'on' : ''}">Teams</button></span> <span class="seg" id="diffSeg"><button data-d="normal" class="${H.diff === 'normal' ? 'on' : ''}">Normal</button><button data-d="hard" class="${H.diff !== 'normal' ? 'on' : ''}">Hard</button></span></h3>
         ${H.mode === 'teams' ? `<div style="margin-bottom:.7em;display:flex;gap:.8em;align-items:center;flex-wrap:wrap">
           <span class="seg" id="teamSeg">${[2, 3, 4].map((n) => `<button data-n="${n}" class="${H.teamCount === n ? 'on' : ''}">${n} teams</button>`).join('')}</span>
           <button class="btn ghost" id="shuffleBtn" style="font-size:.8em;padding:.4em 1em">🔀 Shuffle teams</button></div>` : ''}
@@ -555,6 +556,7 @@ function renderLobby() {
   } catch (e) { $('#qr').textContent = 'QR unavailable'; }
 
   stage.querySelectorAll('#modeSeg button').forEach((b) => { b.onclick = () => { H.mode = b.dataset.m; renderLobby(); }; });
+  stage.querySelectorAll('#diffSeg button').forEach((b) => { b.onclick = () => { H.diff = b.dataset.d; try { localStorage.setItem('xg_diff', H.diff); } catch (e) { /* ignore */ } renderLobby(); }; });
   stage.querySelectorAll('#teamSeg button').forEach((b) => {
     b.onclick = () => {
       H.teamCount = +b.dataset.n;
@@ -765,7 +767,10 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
 
 GAMES.millionaire = async function () {
   const Q = window.QUESTIONS.millionaire;
-  const qs = [...freshPick('mil1', Q.filter((q) => q.lvl === 1), 3), ...freshPick('mil2', Q.filter((q) => q.lvl === 2), 4), ...freshPick('mil3', Q.filter((q) => q.lvl === 3), 3)];
+  const qs = HARD()
+    ? [...freshPick('mil2', Q.filter((q) => q.lvl === 2), 3), ...freshPick('mil3', Q.filter((q) => q.lvl === 3), 4), ...freshPick('mil4', Q.filter((q) => q.lvl === 4), 3)]
+    : [...freshPick('mil1', Q.filter((q) => q.lvl === 1), 3), ...freshPick('mil2', Q.filter((q) => q.lvl === 2), 4), ...freshPick('mil3', Q.filter((q) => q.lvl === 3), 3)];
+  const MS = hardT(20) * 1000;
   H.game.life = {};
   for (let i = 0; i < qs.length; i++) {
     const q = qs[i], opts = shuffle(q.a), correct = opts.indexOf(q.a[0]);
@@ -778,7 +783,7 @@ GAMES.millionaire = async function () {
     lockedChips(elig, null);
     setView(() => ({ screen: 'wait', title: `Question ${i + 1}`, msg: 'Read the question on the TV…' }));
     await sleep(2500);
-    const answers = await milCollect({ seconds: 20, elig, opts, correct, qi: i, lvl: q.lvl });
+    const answers = await milCollect({ seconds: MS / 1000, elig, opts, correct, qi: i, lvl: q.lvl });
     banner('<span class="y">Final answers locked in…</span>');
     await sleep(1500);
     const res = {}; const winners = [], passers = [];
@@ -786,7 +791,7 @@ GAMES.millionaire = async function () {
     for (const [pid, a] of answers) {
       if (a.pass) { const pts = Math.round(base / 2); awardEach(pid, pts); res[pid] = { pass: true, pts }; passers.push(pid); continue; }
       const ok = a.value === correct;
-      const pts = ok ? base + Math.round(20 * Math.max(0, 1 - a.ms / 20000)) : 0;
+      const pts = ok ? base + Math.round(20 * Math.max(0, 1 - a.ms / MS)) : 0;
       if (ok) { awardEach(pid, pts); winners.push(pid); }
       res[pid] = { ok, pts };
       const who = $(`#opt${a.value} .who`);
@@ -820,8 +825,8 @@ GAMES.chase = async function () {
     const ss = alive.slice();
     const st = new Map(ss.map((s) => [s.id, { pos: START, state: 'play', right: 0, roundPts: 0, last: '' }]));
     let chaser = 0;
-    const acc = Math.min(0.9, 0.62 + 0.05 * round);
-    const qs = freshPick('chase', window.QUESTIONS.chase, PERQ);
+    const acc = Math.min(0.92, (HARD() ? 0.72 : 0.62) + 0.05 * round);
+    const qs = HARD() ? freshPick('chaseH', [...window.QUESTIONS.chaseHard, ...window.QUESTIONS.chase.filter((_, k) => k % 2)], PERQ) : freshPick('chase', window.QUESTIONS.chase, PERQ);
     const tracks = () => `<div class="tracks">${ss.map((s) => {
       const t = st.get(s.id);
       const cells = Array.from({ length: HOME + 1 }, (_, i) => {
@@ -1011,17 +1016,21 @@ GAMES.catchphrase = async function () {
 
 /* ---------------- LINGO ---------------- */
 function lingoMarks(guess, word) {
-  const res = Array(5).fill('x'), pool = {};
-  for (let i = 0; i < 5; i++) { if (guess[i] === word[i]) res[i] = 'g'; else pool[word[i]] = (pool[word[i]] || 0) + 1; }
-  for (let i = 0; i < 5; i++) { if (res[i] !== 'g' && pool[guess[i]]) { res[i] = 'y'; pool[guess[i]]--; } }
+  const L = word.length, res = Array(L).fill('x'), pool = {};
+  for (let i = 0; i < L; i++) { if (guess[i] === word[i]) res[i] = 'g'; else pool[word[i]] = (pool[word[i]] || 0) + 1; }
+  for (let i = 0; i < L; i++) { if (res[i] !== 'g' && pool[guess[i]]) { res[i] = 'y'; pool[guess[i]]--; } }
   return res;
 }
 GAMES.lingo = async function () {
-  const list = window.QUESTIONS.lingo.map((w) => String(w).toUpperCase()).filter((w) => /^[A-Z]{5}$/.test(w));
+  stageMsg('🔤 Lingo', 'Captain: how many letters?');
+  setView(() => ({ screen: 'wait', title: 'Lingo', msg: 'The captain is choosing the word length…' }));
+  const L = +(await waitControl([{ id: '5', label: '5 letters' }, { id: '6', label: '6 letters' }, { id: '7', label: '7 letters' }]));
+  const src = L === 5 ? window.QUESTIONS.lingo : window.QUESTIONS['lingo' + L];
+  const list = src.map((w) => String(w).toUpperCase()).filter((w) => w.length === L && /^[A-Z]+$/.test(w));
   const listSet = new Set(list);
-  const words = freshPick('lingo', list, 6);
+  const words = freshPick('lingo' + (L === 5 ? '' : L), list, 6);
   for (let n = 0; n < words.length; n++) {
-    const word = words[n], rows = [], known = [word[0], null, null, null, null];
+    const word = words[n], rows = [], known = Array.from({ length: L }, (_, i) => (i === 0 && !HARD() ? word[0] : null));
     let solved = null, lockSide = null, done = false;
     const draw = (final) => {
       const grid = [];
@@ -1029,13 +1038,13 @@ GAMES.lingo = async function () {
         let cells, who = '';
         if (r < rows.length) { cells = rows[r].guess.split('').map((ch, i) => `<div class="lcell ${rows[r].marks[i]}">${esc(ch.trim())}</div>`); who = rows[r].who; }
         else if (r === rows.length && !final) cells = known.map((ch) => `<div class="lcell hint">${ch || '·'}</div>`);
-        else cells = Array(5).fill('<div class="lcell"></div>');
+        else cells = Array(L).fill('<div class="lcell"></div>');
         grid.push(`<div class="lrow">${cells.join('')}<span class="who">${who}</span></div>`);
       }
       if (final) grid.push(`<div class="lrow" style="margin-top:.6em">${word.split('').map((ch) => `<div class="lcell g">${ch}</div>`).join('')}<span class="who">answer</span></div>`);
       $('#lgrid').innerHTML = grid.join('');
     };
-    stage.innerHTML = `<div class="lingo"><div class="subtitle" style="margin:0">Word ${n + 1} of ${words.length}</div>
+    stage.innerHTML = `<div class="lingo" style="--L:${L}"><div class="subtitle" style="margin:0">Word ${n + 1} of ${words.length} · ${L} letters</div>
       <div class="lgrid" id="lgrid"></div><div style="width:min(60vw,40em)">${timerHTML()}</div><div class="banner" id="banner">Buzz in to guess!</div></div>`;
     draw(false);
     setView(() => ({ screen: 'wait', title: `Word ${n + 1}`, msg: 'Look at the TV…' }));
@@ -1043,7 +1052,7 @@ GAMES.lingo = async function () {
     const multiSide = sides().length > 1;
     while (rows.length < 5 && !solved && !done) {
       const elig = connectedPids().filter((pid) => !multiSide || sideOf(pid)?.id !== lockSide);
-      const pid = await waitBuzz({ seconds: 30, eligible: elig, skipLabel: 'Reveal a letter' });
+      const pid = await waitBuzz({ seconds: hardT(30), eligible: elig, skipLabel: 'Reveal a letter' });
       if (!pid) {
         const idx = known.findIndex((x) => x === null);
         if (idx < 0) { done = true; break; }
@@ -1052,13 +1061,13 @@ GAMES.lingo = async function () {
         banner('💡 Extra letter revealed'); lockSide = null; draw(false); continue;
       }
       banner(`✋ <span class="y">${pname(pid)}</span> is guessing…`);
-      const g = await askText(pid, { prompt: 'Your 5-letter word', seconds: 20, maxLen: 5, upper: true, placeholder: known.map((c) => c || '_').join(' ') });
+      const g = await askText(pid, { prompt: `Your ${L}-letter word`, seconds: hardT(20, 0.75), maxLen: L, upper: true, placeholder: known.map((c) => c || '_').join(' ') });
       const guess = String(g || '').toUpperCase().replace(/[^A-Z]/g, '');
       const p = H.players.get(pid);
       let bad = null;
-      if (guess.length !== 5) bad = guess ? 'not 5 letters' : 'no answer';
+      if (guess.length !== L) bad = guess ? `not ${L} letters` : 'no answer';
       else if (H.words && !H.words.has(guess.toLowerCase()) && !listSet.has(guess)) bad = 'not a word';
-      if (bad) rows.push({ guess: guess.padEnd(5, ' ').slice(0, 5), marks: Array(5).fill('bad'), who: `${esc(p?.name)} · ${bad}` });
+      if (bad) rows.push({ guess: guess.padEnd(L, ' ').slice(0, L), marks: Array(L).fill('bad'), who: `${esc(p?.name)} · ${bad}` });
       else {
         const marks = lingoMarks(guess, word);
         rows.push({ guess, marks, who: esc(p?.name) });
@@ -1464,7 +1473,7 @@ GAMES.pointless = async function () {
 
 /* ---------------- THE 1% CLUB ---------------- */
 GAMES.onepct = async function () {
-  const levels = [...new Set(window.QUESTIONS.onepct.map((q) => q.pct))].sort((a, b) => b - a);
+  const levels = [...new Set(window.QUESTIONS.onepct.map((q) => q.pct))].sort((a, b) => b - a).filter((l) => !HARD() || l <= 70);
   const qs = levels.map((l) => freshPick('pct' + l, window.QUESTIONS.onepct.filter((q) => q.pct === l), 1)[0]);
   const alive = new Set(connectedPids());
   for (let n = 0; n < qs.length; n++) {
@@ -1480,7 +1489,7 @@ GAMES.onepct = async function () {
     lockedChips(elig, null);
     setView((p) => (alive.has(p.pid) ? { screen: 'wait', title: `The ${q.pct}% question`, msg: 'Read it on the TV…' } : { screen: 'wait', title: "You're out", msg: 'Watch and see who makes the 1% Club!' }));
     await sleep(2500);
-    const secs = q.pct <= 10 ? 45 : 30;
+    const secs = hardT(q.pct <= 10 ? 45 : 30, 0.75);
     const answers = await collect({
       seconds: secs, eligible: elig,
       view: () => ({ screen: 'choice', title: `The ${q.pct}% question`, options: opts.map((t, k) => ({ L: 'ABCD'[k], text: t })) }),
@@ -2095,7 +2104,7 @@ GAMES.blackjack = async function () {
 /* ---------------- MATCH THE DRINKS ---------------- */
 const DRINKS = ['🍺', '🍷', '🥤', '🧃', '☕', '🍸', '🥛', '🍹', '🧋', '🍾'];
 GAMES.drinks = async function () {
-  const ROUNDS = [5, 6, 7], SECS = 150;
+  const ROUNDS = HARD() ? [6, 7, 8] : [5, 6, 7], SECS = HARD() ? 180 : 150;
   for (let r = 0; r < ROUNDS.length; r++) {
     const n = ROUNDS[r];
     const items = shuffle(DRINKS.slice()).slice(0, n);
@@ -2276,7 +2285,7 @@ function hangTurn(side, used, seconds) {
 GAMES.hangman = async function () {
   const words = freshPick('hangman', window.QUESTIONS.hangman, 6).map((w) => String(w).toUpperCase().replace(/[^A-Z ]/g, '').trim());
   const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
-  const MAX = 8; let turn = rand(order.length);
+  const MAX = HARD() ? 6 : 8; let turn = rand(order.length);
   for (let n = 0; n < words.length; n++) {
     const word = words[n], need = new Set(word.replace(/ /g, '').split(''));
     const used = new Set(); let wrongs = 0, solved = null;
@@ -2331,7 +2340,7 @@ async function clueGame({ key, items, noun, unit = 'fact', question, placeholder
     let shown = 0;
     const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {};
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">${noun} ${n + 1} of ${cs.length} · guess as often as you like. Earlier = more points</div>
-      <div class="facts" id="facts">${c.facts.map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
+      <div class="facts" id="facts">${c.facts.slice(0, HARD() ? 4 : 5).map((f, i) => `<div class="fact" id="f${i}"><span class="fnum">${i + 1}</span><span class="ftxt"></span><span class="fpts">${PTS[i]}</span></div>`).join('')}</div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
     const chips = () => {
       $('#locked').innerHTML = connectedPids().map((pid) => { const p = H.players.get(pid), s = solved.get(pid); return `<span class="chip ${s ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${s ? ` ✓ ${unit} ${s.fact}` : wrongN[pid] ? ` ✕${wrongN[pid]}` : ''}</span>`; }).join('');
@@ -2350,13 +2359,14 @@ async function clueGame({ key, items, noun, unit = 'fact', question, placeholder
       chips(); sendView(p);
     };
     chips();
-    for (shown = 1; shown <= 5; shown++) {
+    const NCL = HARD() ? 4 : 5;
+    for (shown = 1; shown <= NCL; shown++) {
       const el = $('#f' + (shown - 1)); el.classList.add('open', 'pop'); el.querySelector('.ftxt').textContent = c.facts[shown - 1]; SFX.reveal();
       refreshPhones();
-      const secs = shown < 5 ? 15 : 20;
+      const secs = hardT(shown < NCL ? 15 : 20, 0.75);
       await pend((done) => {
         H.inputHandler = (p, d) => { onGuess(p, d); if (allDone()) done(); };
-        setControls([{ id: 'next', label: shown < 5 ? `Next ${unit} ▶` : 'Reveal answer ▶' }]);
+        setControls([{ id: 'next', label: shown < NCL ? `Next ${unit} ▶` : 'Reveal answer ▶' }]);
         H.onControl = () => done();
         const stop = runTimer(secs, done);
         if (allDone()) setTimeout(done, 0);
@@ -2364,7 +2374,7 @@ async function clueGame({ key, items, noun, unit = 'fact', question, placeholder
       });
       if (allDone()) break;
     }
-    for (let i = 0; i < 5; i++) { const el = $('#f' + i); if (el && !el.classList.contains('open')) { el.classList.add('open'); el.querySelector('.ftxt').textContent = c.facts[i]; } }
+    for (let i = 0; i < (HARD() ? 4 : 5); i++) { const el = $('#f' + i); if (el && !el.classList.contains('open')) { el.classList.add('open'); el.querySelector('.ftxt').textContent = c.facts[i]; } }
     SFX.good();
     logQ(logLabel(c), c.name, connectedPids(), (pid) => ({ ok: solved.has(pid), yours: lastG[pid] || 'No answer' }));
     banner(reveal(c));
@@ -2470,13 +2480,45 @@ GAMES.mastermind = async function () {
 };
 
 /* ---------------- GUESS THE ... (shared 4-option quiz engine) ---------------- */
-async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, context, after = 5 }) {
+/* ---------------- DIFFICULTY ---------------- */
+const HARD = () => H.diff !== 'normal';
+const hardT = (s, f = 0.7) => (HARD() ? Math.max(8, Math.round(s * f)) : s);
+const REGIONS = {
+  'West Africa': 'Benin|Burkina Faso|Gambia|Ghana|Guinea|Ivory Coast|Liberia|Mali|Mauritania|Niger|Nigeria|Senegal|Sierra Leone|Togo',
+  'Central & East Africa': 'Cameroon|Central African Republic|Chad|DR Congo|Gabon|Republic of the Congo|Eritrea|Ethiopia|Kenya|Rwanda|Somalia|South Sudan|Sudan|Tanzania|Uganda|Angola',
+  'Southern Africa': 'Botswana|Eswatini|Lesotho|Madagascar|Malawi|Mauritius|Mozambique|Namibia|Seychelles|South Africa|Zambia|Zimbabwe',
+  'North Africa': 'Algeria|Egypt|Libya|Morocco|Tunisia',
+  'Middle East': 'Bahrain|Iran|Iraq|Israel|Jordan|Kuwait|Lebanon|Oman|Qatar|Saudi Arabia|Syria|United Arab Emirates|Yemen|Turkey|Cyprus',
+  'Western Europe': 'Austria|Belgium|France|Germany|Ireland|Luxembourg|Netherlands|Switzerland|United Kingdom|Portugal|Spain|Italy|Malta|Greece',
+  'Northern Europe': 'Denmark|Estonia|Finland|Iceland|Latvia|Lithuania|Norway|Sweden',
+  'Eastern Europe & Balkans': 'Albania|Belarus|Bosnia and Herzegovina|Bulgaria|Croatia|Czech Republic|Hungary|Moldova|Montenegro|North Macedonia|Poland|Romania|Russia|Serbia|Slovakia|Slovenia|Ukraine',
+  'Central Asia & Caucasus': 'Afghanistan|Armenia|Azerbaijan|Georgia|Kazakhstan|Kyrgyzstan|Tajikistan|Uzbekistan|Mongolia',
+  'South Asia': 'Bangladesh|Bhutan|India|Maldives|Nepal|Pakistan|Sri Lanka',
+  'East & South-East Asia': 'Cambodia|China|Indonesia|Japan|Laos|Malaysia|Myanmar|Philippines|Singapore|South Korea|Thailand|Vietnam',
+  'Oceania': 'Australia|Fiji|New Zealand|Papua New Guinea|Samoa|Vanuatu',
+  'North & Central America': 'Canada|United States|Mexico|Costa Rica|El Salvador|Guatemala|Honduras|Nicaragua|Panama',
+  'Caribbean': 'Bahamas|Barbados|Cuba|Dominican Republic|Haiti|Jamaica|Trinidad and Tobago',
+  'South America': 'Argentina|Bolivia|Brazil|Chile|Colombia|Ecuador|Guyana|Paraguay|Peru|Uruguay|Venezuela',
+};
+const REGION_OF = {};
+Object.entries(REGIONS).forEach(([r, list]) => list.split('|').forEach((c) => { REGION_OF[c] = r; }));
+// Hard-mode wrong answers: pick ones that are close to the right one.
+function hardDistractors(it, items, pool, similar) {
+  const near = pool.filter((x) => similar(x));
+  const out = pick(near, Math.min(3, near.length));
+  if (out.length < 3) out.push(...pick(pool.filter((x) => !out.includes(x)), 3 - out.length));
+  return out;
+}
+
+async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, context, after = 5, similar }) {
+  secs = hardT(secs);
   const qs = freshPick(key, items, n);
   const allAnswers = [...new Set(items.map((x) => x.a))];
   for (let i = 0; i < qs.length; i++) {
     const it = qs[i];
     const ban = new Set([it.a, ...(it.also || [])]);
-    const opts = shuffle([it.a, ...pick(allAnswers.filter((x) => !ban.has(x)), 3)]);
+    const pool = allAnswers.filter((x) => !ban.has(x));
+    const opts = shuffle([it.a, ...(HARD() && similar ? hardDistractors(it, items, pool, (x) => similar(it, x, items)) : pick(pool, 3))]);
     const correct = opts.indexOf(it.a);
     const elig = connectedPids();
     stage.innerHTML = `<div class="cd">
@@ -2511,24 +2553,30 @@ async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, co
     await autoNext(i < qs.length - 1 ? 'Next question ▶' : 'See results ▶', after);
   }
 }
+const firstOf = (items, a) => items.find((x) => x.a === a);
 GAMES.postcode = () => guessQuiz({
+  similar: (it, x, items) => (firstOf(items, x)?.q || '')[0] === it.q[0],
   key: 'postcode', items: window.QUESTIONS.postcodes, ask: 'Which town or city is this postcode area?', label: (it) => `Postcode area ${it.q}`,
   prompt: (it) => `<div class="pcode">${esc(it.q)}1<span>${rand(9) + 1}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}</span></div>`,
 });
 GAMES.currency = () => guessQuiz({
+  similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],
   key: 'currency', items: window.QUESTIONS.currencies, ask: 'Which country uses this currency?', label: (it) => `${it.sym} ${it.name}`,
   prompt: (it) => `<div class="cur"><div class="sym">${esc(it.sym)}</div><div class="cname">${esc(it.name)}</div></div>`,
 });
 GAMES.dialling = () => guessQuiz({
+  similar: (it, x) => (REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a]),
   key: 'dialling', items: window.QUESTIONS.dialling, ask: 'Which country has this dialling code?', label: (it) => `Dialling code ${it.q}`,
   prompt: (it) => `<div class="dial">📞 <b>${esc(it.q)}</b></div>`,
 });
 GAMES.airport = () => guessQuiz({
+  similar: (it, x, items) => { const i = items.indexOf(it), j = items.findIndex((y) => y.a === x); return Math.abs(i - j) <= 10; },
   key: 'airport', items: window.QUESTIONS.airports, ask: 'Which airport has this code?',
   label: (it) => `Airport code ${it.q}`,
   prompt: (it) => `<div class="bpass"><span class="bp1">✈ BOARDING PASS</span><span class="bpcode">${esc(it.q)}</span><span class="bp1">DESTINATION ???</span></div>`,
 });
 GAMES.flag = () => guessQuiz({
+  similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],
   key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?', label: (it) => 'Flag ' + String.fromCodePoint(...it.iso.toUpperCase().split('').map((c) => 127397 + c.charCodeAt(0))),
   prompt: (it) => `<img class="flagimg" src="https://flagcdn.com/w640/${esc(it.iso)}.png" alt="Flag" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'flagemoji',textContent:String.fromCodePoint(...'${esc(it.iso)}'.toUpperCase().split('').map(c=>127397+c.charCodeAt(0)))}))">`,
 });
@@ -2536,11 +2584,11 @@ GAMES.flag = () => guessQuiz({
 /* ---------------- THE RIDDLER ---------------- */
 GAMES.riddler = async function () {
   const rs = freshPick('riddler', window.QUESTIONS.riddles, 8);
-  const SECS = 60, HINT_AT = 30;
+  const SECS = 60, HINT_AT = HARD() ? 45 : 30;
   for (let n = 0; n < rs.length; n++) {
     const r = rs[n], names = [r.a, ...(r.alt || [])];
     const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, myHint = {}, tick = {};
-    const HINT_COST = 30;
+    const HINT_COST = HARD() ? 50 : 30;
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Riddle ${n + 1} of ${rs.length} · guess as often as you like. Faster = more points</div>
       <div class="riddle pop">🎩 ${esc(r.q)}</div><div class="rhint" id="rhint"></div>
       <div style="width:min(60vw,44em)">${timerHTML()}</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
@@ -2640,12 +2688,12 @@ GAMES.sign = () => guessQuiz({
 /* ---------------- GUESS THE MEDICATION (letters revealed over time) ---------------- */
 GAMES.medication = async function () {
   const ms = freshPick('medication', window.QUESTIONS.medications, 8);
-  const SECS = 60, STEP = 7;
+  const SECS = 60, STEP = HARD() ? 10 : 7;
   for (let n = 0; n < ms.length; n++) {
     const med = ms[n], word = med.a.toUpperCase(), names = [med.a, ...(med.alt || [])];
     const letterIdx = word.split('').map((c, i) => (/[A-Z]/.test(c) ? i : -1)).filter((i) => i >= 0);
     const shown = new Set([letterIdx[0]]);
-    shuffle(letterIdx.slice(1)).slice(0, Math.floor((letterIdx.length - 1) * 0.35)).forEach((i) => shown.add(i));
+    shuffle(letterIdx.slice(1)).slice(0, Math.floor((letterIdx.length - 1) * (HARD() ? 0.2 : 0.35))).forEach((i) => shown.add(i));
     const startHidden = letterIdx.length - shown.size;
     const solved = new Map(), wrongN = {}, lastMsg = {}, lastT = {}, lastG = {}, tick = {}, skipped = new Set();
     stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Medicine ${n + 1} of ${ms.length} · a letter is revealed every ${STEP} seconds. Guess early for more points</div>

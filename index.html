@@ -490,11 +490,15 @@ input{font-family:inherit}
 .cp:has(.tubehint){gap:.6em}
 .outline{height:min(46vh,30vw);width:auto;display:block}
 .outline path{fill:var(--gold);stroke:var(--mist);stroke-width:2;stroke-linejoin:round;fill-rule:evenodd}
+#phHead .leave{flex:none;background:transparent;border:1px solid var(--line2);color:var(--muted);width:2em;height:2em;padding:0;font-size:.9em;margin-left:.3em}
+.pchip .kick{margin-left:.4em;cursor:pointer;color:var(--muted);font-size:.85em}
+.pchip .kick:hover{color:#E07A7A}
+.toast{position:fixed;left:50%;top:4.5em;transform:translateX(-50%);background:var(--sapphire);color:var(--mist);border:1px solid var(--gold);padding:.6em 1.2em;font-size:1.1em;z-index:200;animation:pop .3s ease}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '39';
+  var V = '40';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -513,7 +517,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=39"></script>
-<script src="app.js?v=39"></script>
+<script src="questions.js?v=40"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>

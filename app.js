@@ -211,7 +211,22 @@ function onHostData(conn, d) {
   const p = H.players.get(conn.pid);
   if (!p || p.conn !== conn) return;
   if (d.t === 'input') { if (H.inputHandler) H.inputHandler(p, d); }
+  else if (d.t === 'leave') removePlayer(p.pid, false);
   else if (d.t === 'ctl') { if (vip() === p) triggerControl(String(d.id)); }
+}
+
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3500);
+}
+function removePlayer(pid, kicked) {
+  const p = H.players.get(pid);
+  if (!p) return;
+  if (kicked && p.conn) { try { p.conn.send({ t: 'removed' }); } catch (e) { /* ignore */ } }
+  H.players.delete(pid);
+  delete H.lastSeen[pid];
+  try { toast(`👋 ${p.name} has left the game`); } catch (e) { /* ignore */ }
+  onRosterChange();
 }
 
 function onHostClose(conn) {
@@ -524,7 +539,7 @@ function renderLobby() {
   const captain = vip();
   const chip = (p, movable) => `<div class="pchip ${movable ? 'clickable' : ''}" data-pid="${esc(p.pid)}" style="${p.connected ? '' : 'opacity:.45'}">
       <span class="av" style="background:${p.color}">${esc(initials(p.name))}</span>${esc(p.name)}${captain === p ? ' <span class="crown" title="Captain">👑</span>' : ''}
-      ${p.connected ? '' : `<span data-kick="${esc(p.pid)}" title="Remove player" style="margin-left:.3em;cursor:pointer">✕</span>`}</div>`;
+      <span data-kick="${esc(p.pid)}" title="Remove ${esc(p.name)}" class="kick">✕</span></div>`;
   let playersHTML;
   if (H.mode === 'solo') {
     playersHTML = ps.length ? `<div class="players">${ps.map((p) => chip(p, false)).join('')}</div>` : '<div class="empty">Scan the QR code to join…</div>';
@@ -574,7 +589,13 @@ function renderLobby() {
   });
   const sh = $('#shuffleBtn'); if (sh) sh.onclick = () => { shuffle(playersSorted()).forEach((p, i) => { p.team = i % H.teamCount; }); renderLobby(); };
   const rs = $('#resetBtn'); if (rs) rs.onclick = () => { if (confirm('Reset all overall scores to zero?')) { H.totals = {}; renderLobby(); } };
-  stage.querySelectorAll('[data-kick]').forEach((k) => { k.onclick = (e) => { e.stopPropagation(); H.players.delete(k.dataset.kick); renderLobby(); }; });
+  stage.querySelectorAll('[data-kick]').forEach((k) => {
+    k.onclick = (e) => {
+      e.stopPropagation();
+      const p = H.players.get(k.dataset.kick);
+      if (p && (!p.connected || confirm(`Remove ${p.name} from the game?`))) removePlayer(p.pid, true);
+    };
+  });
   if (H.mode === 'teams') {
     stage.querySelectorAll('.pchip.clickable').forEach((c) => {
       c.onclick = () => { const p = H.players.get(c.dataset.pid); if (p) { p.team = (p.team + 1) % H.teamCount; renderLobby(); } };
@@ -2808,7 +2829,7 @@ function startPlayer(code) {
   app.innerHTML = '<div id="phone"><div id="phHead"></div><div id="phMain"></div><div id="phCtl"></div></div>';
   renderJoin('');
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && P.joined && !P.full) sendHello();
+    if (document.visibilityState === 'visible' && P.joined && !P.full && !P.left) sendHello();
   });
 }
 
@@ -2881,13 +2902,19 @@ function sendInput(o) { pub({ t: 'input', ...o }); }
 
 function onPlayerData(d) {
   if (!d || typeof d !== 'object') return;
+  if (d.t === 'removed') { phLeft('You were removed from the game', 'The TV took you out of the room.'); return; }
   if (d.t === 'full') { P.full = true; resetConn(); $('#phMain').innerHTML = '<h2>Game is full</h2><p>8 players max. Team up with someone!</p>'; return; }
   if (d.t !== 'view') return;
   const h = d.h || {};
   const head = $('#phHead');
   head.style.setProperty('--side', h.sideColor || 'transparent');
   head.innerHTML = `<span class="av" style="background:${esc(h.color)}">${esc(initials(h.name))}</span>
-    <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><span class="tm" id="ptm"></span><div class="sc">${h.rank ? `<span class="rk">${h.tied ? '=' : ''}${esc(ordinal(h.rank))}<small> of ${Number(h.of)}</small></span>` : ''}${Number(h.score) || 0} pts</div>`;
+    <div class="nm">${esc(h.name)}${h.side ? `<small style="color:${esc(h.sideColor)}">${esc(h.side)}</small>` : ''}</div><span class="tm" id="ptm"></span><div class="sc">${h.rank ? `<span class="rk">${h.tied ? '=' : ''}${esc(ordinal(h.rank))}<small> of ${Number(h.of)}</small></span>` : ''}${Number(h.score) || 0} pts</div><button class="leave" id="leaveBtn" title="Leave the game">⏏</button>`;
+  $('#leaveBtn').onclick = () => {
+    if (!confirm('Leave the game? You\'ll be removed from the room and your points won\'t count.')) return;
+    pub({ t: 'leave' });
+    setTimeout(() => phLeft('You left the game', 'Thanks for playing! 🎄'), 300);
+  };
   phTimer(h.tleft);
   const vv = d.v || {};
   const key2 = JSON.stringify({ ...vv, live: undefined });
@@ -2898,6 +2925,15 @@ function onPlayerData(d) {
   ctl.classList.toggle('many', !!(d.ctl && d.ctl.length > 4));
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
   ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => pub({ t: 'ctl', id: b.dataset.id }); });
+}
+
+function phLeft(title, msg) {
+  resetConn(); P.lastMain = ''; P.left = true;
+  clearInterval(P.tmIv);
+  $('#phHead').innerHTML = '<div class="nm">🎄 Family Christmas Games</div>';
+  $('#phCtl').innerHTML = '';
+  $('#phMain').innerHTML = `<h2>${esc(title)}</h2><p>${esc(msg)}</p><button class="btn" id="rejoin" style="margin-top:1em">Rejoin</button>`;
+  $('#rejoin').onclick = () => { P.left = false; renderJoin(''); };
 }
 
 function phTimer(tleft) {

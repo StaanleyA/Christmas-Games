@@ -485,6 +485,8 @@ const GAME_LIST = [
   { id: 'mastermind', name: 'Mastermind', ico: '🪑', desc: 'The black chair', c1: '#0F1A33',
     how: ['Each player (or team) takes the black chair in turn.', '60 seconds of quick-fire questions. Tap A, B or C on your phone, or Pass.', "When time runs out you finish the current question. Each correct answer is worth 20 points."] },
 
+  { id: 'londonpc', name: 'Guess the London Postcode', ico: '🏙️', desc: 'SE11 → which area?', c1: '#9B2335',
+    how: ['A London postcode district appears on the TV, like SE11.', 'Pick the right area from 4 options on your phone. On Hard, all 4 options come from the same postcode area (all SE, all NW…).', '10 postcodes. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'postcode', name: 'Guess the Postcode', ico: '📮', desc: 'Postcode area → town', c1: '#2E4C8C',
     how: ['A postcode area from England appears on the TV, like LS or NG.', 'Pick the town or city it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'currency', name: 'Guess the Currency', ico: '💱', desc: 'Currency → country', c1: '#1F6B66',
@@ -2570,6 +2572,11 @@ GAMES.postcode = () => guessQuiz({
   similar: (it, x, items) => (firstOf(items, x)?.q || '')[0] === it.q[0],
   key: 'postcode', items: window.QUESTIONS.postcodes, ask: 'Which town or city is this postcode area?', label: (it) => `Postcode area ${it.q}`,
   prompt: (it) => `<div class="pcode">${esc(it.q)}1<span>${rand(9) + 1}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}</span></div>`,
+});
+GAMES.londonpc = () => guessQuiz({
+  key: 'londonpc', items: window.QUESTIONS.londonPostcodes, ask: 'Which part of London is this postcode?', label: (it) => `London postcode ${it.q}`,
+  similar: (it, x, items) => (firstOf(items, x)?.q || '').replace(/\d+/g, '') === it.q.replace(/\d+/g, ''),
+  prompt: (it) => `<div class="pcode">${esc(it.q)}<span> ${rand(9) + 1}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}${'ABDEFGHJLNPQRSTUWXYZ'[rand(20)]}</span></div>`,
 });
 GAMES.currency = () => guessQuiz({
   similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],

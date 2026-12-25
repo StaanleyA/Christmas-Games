@@ -452,6 +452,8 @@ const GAME_LIST = [
     how: ['A picture clue made of emoji is hidden behind tiles, which disappear one by one.', 'Buzz on your phone as soon as you know it, then type the saying.', 'The fewer tiles revealed when you buzz, the more points. A wrong answer locks you out of that clue.'] },
   { id: 'lingo', name: 'Lingo', ico: '🔤', desc: 'Find the 5, 6 or 7-letter word', c1: '#3A4250',
     how: ['The captain picks 5, 6 or 7 letters. Find the hidden word (on Normal the first letter is given; on Hard you get nothing).', 'Buzz, then type a guess. 🟥 = right letter, right spot. 🟡 = in the word, wrong spot.', 'Fewer guesses means more points. Whoever guessed wrong sits out the next guess.'] },
+  { id: 'tube', name: 'Mind the Gap', ico: '🚇', desc: 'Emoji Tube stations', c1: '#003688',
+    how: ['Like Catchphrase, but every picture is a London Underground station (every station on the network).', 'Tiles slide away to reveal the emoji. Buzz, then type the station name. The Tube line(s) appear as a clue (on Hard, only after 4 tiles).', 'The earlier you buzz, the more points. A wrong guess locks you out for the rest of that clue.'] },
   { id: 'countdown', name: 'Countdown', ico: '⏱️', desc: 'Letters & numbers', c1: '#0F1A33',
     how: ['Letters round: the captain picks 9 letters, then everyone types their longest word.', 'Numbers round: use the numbers to hit the target, with the keypad on your phone.', 'The last round is the Conundrum: buzz in to unscramble a 9-letter word.'] },
   { id: 'price', name: 'Price is Right', ico: '🏷️', desc: 'Guess the price', c1: '#1F6B66',
@@ -963,8 +965,15 @@ function fuzzyMatch(guess, answers) {
   return answers.some((a) => { const t = normAns(a); const tol = t.length <= 5 ? 1 : t.length <= 10 ? 2 : 3; return lev(g, t) <= tol; });
 }
 
-GAMES.catchphrase = async function () {
-  const clues = freshPick('catchphrase', window.QUESTIONS.catchphrase, 8);
+const TUBE_LINES = { B: ['Bakerloo', '#B36305'], C: ['Central', '#E32017'], Ci: ['Circle', '#FFD300'], D: ['District', '#00782A'], H: ['Hammersmith & City', '#F3A9BB'], J: ['Jubilee', '#A0A5A9'], M: ['Metropolitan', '#9B0056'], N: ['Northern', '#000000'], P: ['Piccadilly', '#003688'], V: ['Victoria', '#0098D4'], W: ['Waterloo & City', '#95CDBA'] };
+const tubeLinesHTML = (ls) => ls.map((k) => `<span class="tl" style="background:${TUBE_LINES[k][1]};color:${['Ci', 'H', 'W', 'J'].includes(k) ? '#0F1A33' : '#fff'}">${TUBE_LINES[k][0]}</span>`).join('');
+GAMES.catchphrase = () => cpGame({ key: 'catchphrase', items: window.QUESTIONS.catchphrase, prompt: 'What do you see?', placeholder: 'Type the saying' });
+GAMES.tube = () => cpGame({
+  key: 'tube', items: window.QUESTIONS.tube, prompt: 'Which Tube station?', placeholder: 'Station name', tube: true,
+  hint: (c) => `<div class="tubehint"><span class="roundel"><i></i><b>UNDERGROUND</b></span><span>${tubeLinesHTML(c.lines)}</span></div>`,
+});
+async function cpGame({ key, items, prompt, placeholder, hint, tube }) {
+  const clues = freshPick(key, items, 8);
   const TILE_MS = 2500, TOTAL = 35;
   for (let n = 0; n < clues.length; n++) {
     const c = clues[n], order = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -972,13 +981,14 @@ GAMES.catchphrase = async function () {
     const locked = new Set();
     stage.innerHTML = `<div class="cp">
       <div class="subtitle" style="margin:0">Clue ${n + 1} of ${clues.length}</div>
-      <div class="cpboard"><div class="emoji ${[...c.clue.replace(/[\uFE0F\u200D]/g, '')].length > 3 ? 'long' : ''}">${esc(c.clue)}</div>
+      ${hint ? `<div id="cphint" style="visibility:${HARD() ? 'hidden' : 'visible'}">${hint(c)}</div>` : ''}
+      <div class="cpboard ${tube ? 'tube' : ''}"><div class="emoji ${[...c.clue.replace(/[\uFE0F\u200D]/g, '')].length > 3 ? 'long' : ''}">${esc(c.clue)}</div>
         <div class="cpgrid">${Array.from({ length: 9 }, (_, i) => `<div id="t${i}">${i + 1}</div>`).join('')}</div></div>
       <div style="width:min(70vw,60vh*1.6)">${timerHTML()}</div>
       <div class="banner" id="banner">Buzz as soon as you know it!</div></div>`;
     setView(() => ({ screen: 'wait', title: `Clue ${n + 1}`, msg: 'Get your finger ready…' }));
     await sleep(1500);
-    const revealOne = () => { if (revealed < 9) { const el = $('#t' + order[revealed]); if (el) el.classList.add('gone'); revealed++; SFX.reveal(); } };
+    const revealOne = () => { if (revealed < 9) { const el = $('#t' + order[revealed]); if (el) el.classList.add('gone'); revealed++; SFX.reveal(); if (revealed === 4 && $('#cphint')) $('#cphint').style.visibility = 'visible'; } };
     while (remaining > 0.5) {
       const elig = connectedPids().filter((pid) => !locked.has(sideOf(pid)?.id));
       if (!elig.length) break;
@@ -991,7 +1001,7 @@ GAMES.catchphrase = async function () {
       if (!pid) break;
       const hidden = 9 - revealed;
       banner(`✋ <span class="y">${pname(pid)}</span> buzzed! Typing…`);
-      const ans = await askText(pid, { prompt: 'What do you see?', seconds: 20, maxLen: 40, placeholder: 'Type the saying' });
+      const ans = await askText(pid, { prompt, seconds: 20, maxLen: 40, placeholder });
       if (ans !== null && fuzzyMatch(ans, [c.answer, ...(c.alt || [])])) { winner = { pid, pts: 50 + 15 * hidden }; break; }
       banner(`❌ ${pname(pid)}: “${esc(ans || 'no answer')}”`);
       SFX.bad();

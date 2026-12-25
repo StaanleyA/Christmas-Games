@@ -505,6 +505,8 @@ const GAME_LIST = [
     how: ['A UK medicine name appears with some letters missing, like P A R _ C _ T _ M O L.', 'Type your guess on your phone, as many times as you like. Another letter is revealed every 7 seconds.', 'The fewer letters showing when you get it, the more points (100 down to 20). Stuck? Tap Skip to sit that one out.'] },
   { id: 'airport', name: 'Guess the Airport', ico: '✈️', desc: '3-letter airport codes', c1: '#2E4C8C',
     how: ['A three-letter airport code appears on the TV, like LHR or LOS.', 'Pick the airport it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'outline', name: 'Guess the Outline', ico: '🗺️', desc: 'Country shape → country', c1: '#1F6B66',
+    how: ["A country's outline appears on the TV, no labels, no neighbours, not to scale.", 'Pick the right country from 4 options on your phone. On Hard, the wrong answers are its neighbours.', '10 outlines. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'flag', name: 'Guess the Flag', ico: '🏳️', desc: 'Flag → country', c1: '#3A4250',
     how: ['A country flag appears on the TV.', 'Pick the country from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },];
 
@@ -2585,6 +2587,18 @@ GAMES.airport = () => guessQuiz({
   label: (it) => `Airport code ${it.q}`,
   prompt: (it) => `<div class="bpass"><span class="bp1">✈ BOARDING PASS</span><span class="bpcode">${esc(it.q)}</span><span class="bp1">DESTINATION ???</span></div>`,
 });
+GAMES.outline = async function () {
+  if (!window.OUTLINES) {
+    stageMsg('🗺️ Loading the map…', 'One moment');
+    try { const r = await fetch('outlines.json?v=37'); window.OUTLINES = await r.json(); } catch (e) { window.OUTLINES = null; }
+  }
+  if (!window.OUTLINES || !window.OUTLINES.length) { stageMsg("Couldn't load the country outlines", 'Check the internet connection and try again.'); await waitControl([{ id: 'next', label: 'Back ▶' }]); return; }
+  return guessQuiz({
+    key: 'outline', items: window.OUTLINES, ask: 'Which country is this?', label: (it) => `Outline of ${it.a}`,
+    similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],
+    prompt: (it) => `<svg class="outline" viewBox="-10 -10 420 420"><path d="${it.d}"/></svg>`,
+  });
+};
 GAMES.flag = () => guessQuiz({
   similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],
   key: 'flag', items: window.QUESTIONS.flags, ask: 'Which country does this flag belong to?', label: (it) => 'Flag ' + String.fromCodePoint(...it.iso.toUpperCase().split('').map((c) => 127397 + c.charCodeAt(0))),

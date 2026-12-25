@@ -488,11 +488,13 @@ input{font-family:inherit}
 .roundel b{position:relative;background:#0019A8;color:#fff;font-size:.55em;padding:.25em .5em;letter-spacing:.04em}
 .cpboard.tube{background:#F4F1E8;width:min(80vw,56vh*1.78)}
 .cp:has(.tubehint){gap:.6em}
+.outline{height:min(46vh,30vw);width:auto;display:block}
+.outline path{fill:var(--gold);stroke:var(--mist);stroke-width:2;stroke-linejoin:round;fill-rule:evenodd}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '36';
+  var V = '37';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -511,7 +513,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="questions.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

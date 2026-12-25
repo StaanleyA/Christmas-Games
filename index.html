@@ -489,6 +489,21 @@ input{font-family:inherit}
 .cpboard.tube{background:#F4F1E8;width:min(80vw,56vh*1.78)}
 .cp:has(.tubehint){gap:.6em}
 </style>
+<script>
+/* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
+(function () {
+  var V = '36';
+  function check(always) {
+    if (!always && !document.querySelector('#hostBtn')) return;
+    fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      t = (t || '').trim();
+      if (t && t !== V) { var u = new URL(location.href); u.searchParams.set('v', t); location.replace(u.toString()); }
+    }).catch(function () {});
+  }
+  window.addEventListener('load', function () { check(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+})();
+</script>
 </head>
 <body>
 <div class="snow" id="snow"></div>
@@ -496,7 +511,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=17"></script>
-<script src="app.js?v=33"></script>
+<script src="questions.js?v=36"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

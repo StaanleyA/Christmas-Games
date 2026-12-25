@@ -485,6 +485,8 @@ const GAME_LIST = [
   { id: 'mastermind', name: 'Mastermind', ico: '🪑', desc: 'The black chair', c1: '#0F1A33',
     how: ['Each player (or team) takes the black chair in turn.', '60 seconds of quick-fire questions. Tap A, B or C on your phone, or Pass.', "When time runs out you finish the current question. Each correct answer is worth 20 points."] },
 
+  { id: 'borough', name: 'Guess the London Borough', ico: '🏘️', desc: 'Borough shape → name', c1: '#1E2761',
+    how: ["A London borough's outline appears on the TV (all 32 boroughs plus the City of London).", 'Pick the right borough from 4 options on your phone. On Hard, the wrong answers are from the same side of London.', '10 outlines. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'londonpc', name: 'Guess the London Postcode', ico: '🏙️', desc: 'SE11 → which area?', c1: '#9B2335',
     how: ['A London postcode district appears on the TV, like SE11.', 'Pick the right area from 4 options on your phone. On Hard, all 4 options come from the same postcode area (all SE, all NW…).', '10 postcodes. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'postcode', name: 'Guess the Postcode', ico: '📮', desc: 'Postcode area → town', c1: '#2E4C8C',
@@ -2603,6 +2605,27 @@ GAMES.outline = async function () {
   return guessQuiz({
     key: 'outline', items: window.OUTLINES, ask: 'Which country is this?', label: (it) => `Outline of ${it.a}`,
     similar: (it, x) => REGION_OF[x] && REGION_OF[x] === REGION_OF[it.a],
+    prompt: (it) => `<svg class="outline" viewBox="-10 -10 420 420"><path d="${it.d}"/></svg>`,
+  });
+};
+const BOROUGH_AREA = {};
+Object.entries({
+  Central: 'City of London|Westminster|Camden|Islington|Southwark|Lambeth',
+  North: 'Barnet|Enfield|Haringey|Waltham Forest',
+  East: 'Barking and Dagenham|Havering|Redbridge|Newham|Tower Hamlets|Hackney',
+  'South-East': 'Bexley|Bromley|Greenwich|Lewisham',
+  South: 'Croydon|Sutton|Merton|Wandsworth|Kingston upon Thames',
+  West: 'Brent|Ealing|Harrow|Hillingdon|Hounslow|Richmond upon Thames|Hammersmith and Fulham|Kensington and Chelsea',
+}).forEach(([k, v]) => v.split('|').forEach((b) => { BOROUGH_AREA[b] = k; }));
+GAMES.borough = async function () {
+  if (!window.BOROUGHS) {
+    stageMsg('🗺️ Loading the map…', 'One moment');
+    try { const r = await fetch('boroughs.json?v=39'); window.BOROUGHS = await r.json(); } catch (e) { window.BOROUGHS = null; }
+  }
+  if (!window.BOROUGHS || !window.BOROUGHS.length) { stageMsg("Couldn't load the borough outlines", 'Check the internet connection and try again.'); await waitControl([{ id: 'next', label: 'Back ▶' }]); return; }
+  return guessQuiz({
+    key: 'borough', items: window.BOROUGHS, ask: 'Which London borough is this?', label: (it) => `Outline of ${it.a}`,
+    similar: (it, x) => BOROUGH_AREA[x] && BOROUGH_AREA[x] === BOROUGH_AREA[it.a],
     prompt: (it) => `<svg class="outline" viewBox="-10 -10 420 420"><path d="${it.d}"/></svg>`,
   });
 };

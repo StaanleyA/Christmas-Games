@@ -549,8 +549,6 @@ const GAME_LIST = [
     how: ['A number pattern appears on the TV, like 1, 3, 5, 7, ?', 'Pick the next number from 4 options on your phone: 20 seconds on Normal, 15 on Hard (with harder patterns).', 'After each one the TV shows the answer and explains the logic. 10 sequences, 50 points plus up to 50 for speed.'] },
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
     how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
-  { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
-    how: ['A UK medicine name appears with some letters missing, like P A R _ C _ T _ M O L.', 'Type your guess on your phone, as many times as you like. Another letter is revealed every 7 seconds.', 'The fewer letters showing when you get it, the more points (100 down to 20). Stuck? Tap Skip to sit that one out.'] },
   { id: 'airport', name: 'Guess the Airport', ico: '✈️', desc: '3-letter airport codes', c1: '#2E4C8C',
     how: ['A three-letter airport code appears on the TV, like LHR or LOS.', 'Pick the airport it belongs to from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'outline', name: 'Guess the Outline', ico: '🗺️', desc: 'Country shape → country', c1: '#1F6B66',

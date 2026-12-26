@@ -526,6 +526,8 @@ const GAME_LIST = [
     how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', 'After each answer you get a few lines on the story behind it. 10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'superhero', name: 'Guess the Superhero', ico: '🦸', desc: 'Marvel, DC or both', c1: '#2E4C8C',
     how: ['First pick Marvel, DC or Combined.', 'Five clues about a hero or villain appear one at a time, hardest first. Type a guess whenever you like, as often as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
+  { id: 'sequence', name: 'Number Sequences', ico: '🔢', desc: 'What comes next?', c1: '#2E4C8C',
+    how: ['A number pattern appears on the TV, like 1, 3, 5, 7, ?', 'Pick the next number from 4 options on your phone: 20 seconds on Normal, 15 on Hard (with harder patterns).', 'After each one the TV shows the answer and explains the logic. 10 sequences, 50 points plus up to 50 for speed.'] },
   { id: 'sign', name: 'Guess the Traffic Sign', ico: '🚸', desc: 'UK road signs', c1: '#2E4C8C',
     how: ['A UK road sign appears on the TV.', 'Pick what it means from 4 options on your phone.', '10 questions. Right answers score 50, plus up to 50 more for speed.'] },
   { id: 'medication', name: 'Guess the Medication', ico: '💊', desc: 'Fill in the letters', c1: '#1F6B66',
@@ -2883,15 +2885,15 @@ function hardDistractors(it, items, pool, similar) {
   return out;
 }
 
-async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, context, after = 5, similar }) {
-  secs = hardT(secs);
+async function guessQuiz({ key, items, n = 10, secs = 20, prompt, ask, label, context, after = 5, similar, fixedSecs }) {
+  secs = fixedSecs || hardT(secs);
   const qs = freshPick(key, items, n);
   const allAnswers = [...new Set(items.map((x) => x.a))];
   for (let i = 0; i < qs.length; i++) {
     const it = qs[i];
     const ban = new Set([it.a, ...(it.also || [])]);
     const pool = allAnswers.filter((x) => !ban.has(x));
-    const opts = shuffle([it.a, ...(HARD() && similar ? hardDistractors(it, items, pool, (x) => similar(it, x, items)) : pick(pool, 3))]);
+    const opts = it.opts ? shuffle(it.opts.slice()) : shuffle([it.a, ...(HARD() && similar ? hardDistractors(it, items, pool, (x) => similar(it, x, items)) : pick(pool, 3))]);
     const correct = opts.indexOf(it.a);
     const elig = connectedPids();
     stage.innerHTML = `<div class="cd">
@@ -2984,6 +2986,47 @@ GAMES.borough = async function () {
     key: 'borough', items: window.BOROUGHS, ask: 'Which London borough is this?', label: (it) => `Outline of ${it.a}`,
     similar: (it, x) => BOROUGH_AREA[x] && BOROUGH_AREA[x] === BOROUGH_AREA[it.a],
     prompt: (it) => `<svg class="outline" viewBox="-10 -10 420 420"><path d="${it.d}"/></svg>`,
+  });
+};
+/* ---------------- NUMBER SEQUENCES ---------------- */
+function makeSequence(hard) {
+  const R = (lo, hi) => lo + rand(hi - lo + 1);
+  const ordinal = (k) => k + (k % 10 === 1 && k !== 11 ? 'st' : k % 10 === 2 && k !== 12 ? 'nd' : k % 10 === 3 && k !== 13 ? 'rd' : 'th');
+  const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113];
+  const easy = [
+    () => { const a = R(1, 20), d = R(2, 9), t = [0, 1, 2, 3, 4].map((k) => a + k * d); return { t, ans: a + 5 * d, why: `Add ${d} each time: ${t[4]} + ${d} = ${a + 5 * d}.`, near: [a + 5 * d + 1, a + 5 * d - 1, a + 6 * d, a + 5 * d + d - 1] }; },
+    () => { const a = R(60, 120), d = R(3, 12), t = [0, 1, 2, 3, 4].map((k) => a - k * d); return { t, ans: a - 5 * d, why: `Take away ${d} each time: ${t[4]} − ${d} = ${a - 5 * d}.`, near: [a - 5 * d + 1, a - 5 * d - 1, a - 6 * d, a - 4 * d - 2] }; },
+    () => { const a = R(1, 5), r = [2, 3][rand(2)], t = [0, 1, 2, 3].map((k) => a * r ** k); const ans = a * r ** 4; return { t, ans, why: `Multiply by ${r} each time: ${t[3]} × ${r} = ${ans}.`, near: [t[3] + (t[3] - t[2]), ans + r, ans - a, ans * 2 / r + t[3]] }; },
+    () => { const n = R(1, 6), t = [0, 1, 2, 3, 4].map((k) => (n + k) ** 2); const ans = (n + 5) ** 2; return { t, ans, why: `Square numbers: ${n}², ${n + 1}², ${n + 2}²… so next is ${n + 5}² = ${ans}.`, near: [ans - 1, ans + 1, t[4] + (t[4] - t[3]), ans + 2] }; },
+    () => { const a = R(1, 10), s = R(1, 3), t = [a]; for (let k = 0; k < 4; k++) t.push(t[k] + s + k); const ans = t[4] + s + 4; return { t, ans, why: `The gap grows by 1 each time (+${s}, +${s + 1}, +${s + 2}, +${s + 3}), so add ${s + 4}: ${t[4]} + ${s + 4} = ${ans}.`, near: [ans - 1, ans + 1, t[4] + s + 3, ans + 2] }; },
+    () => { const a = R(1, 4), b = R(a, a + 4), t = [a, b]; while (t.length < 6) t.push(t.at(-1) + t.at(-2)); const ans = t[4] + t[5]; return { t, ans, why: `Each number is the two before it added together: ${t[4]} + ${t[5]} = ${ans}.`, near: [ans - 1, ans + 1, t[5] + (t[5] - t[4]), t[5] * 2] }; },
+    () => { const d = R(2, 6), a = R(1, 9), t = [0, 1, 2, 3, 4].map((k) => a + k * d * (k % 2 ? 1 : 1)); const s2 = R(2, 5); const tt = [a]; for (let k = 1; k < 6; k++) tt.push(tt[k - 1] + (k % 2 ? d : -s2)); const ans = tt[5] + d; void t; return { t: tt, ans, why: `It goes up ${d}, then down ${s2}, again and again. Next is up ${d}: ${tt[5]} + ${d} = ${ans}.`, near: [tt[5] - s2, ans + 1, ans - 1, tt[5] + d - s2] }; },
+  ];
+  const tough = [
+    () => { const a = R(1, 5), t = [a]; for (let k = 0; k < 4; k++) t.push(t[k] * 2 + 1); const ans = t[4] * 2 + 1; return { t, ans, why: `Double it and add 1: ${t[4]} × 2 + 1 = ${ans}.`, near: [t[4] * 2, ans + 2, t[4] + (t[4] - t[3]), ans - 2] }; },
+    () => { const a = R(2, 4), t = [a]; for (let k = 0; k < 4; k++) t.push(t[k] * 3 - 1); const ans = t[4] * 3 - 1; return { t, ans, why: `Multiply by 3 and take away 1: ${t[4]} × 3 − 1 = ${ans}.`, near: [t[4] * 3, ans - 1, t[4] * 3 + 1, ans - 2] }; },
+    () => { const a = R(1, 9), b = R(20, 40), d1 = R(2, 5), d2 = -R(1, 4), t = []; for (let k = 0; k < 6; k++) t.push(k % 2 ? b + Math.floor(k / 2) * d2 : a + (k / 2) * d1); const ans = a + 3 * d1; return { t, ans, why: `Two sequences are mixed together. 1st, 3rd, 5th…: ${t[0]}, ${t[2]}, ${t[4]} (+${d1} each time), so next is ${ans}. (2nd, 4th, 6th: ${t[1]}, ${t[3]}, ${t[5]} going down ${-d2}.)`, near: [t[5] + d2, ans + d1, ans - 1, t[5] - (t[4] - t[3])] }; },
+    () => { const n = R(1, 4), t = [0, 1, 2, 3].map((k) => (n + k) ** 3); const ans = (n + 4) ** 3; return { t, ans, why: `Cube numbers: ${n}³, ${n + 1}³, ${n + 2}³, ${n + 3}³… so next is ${n + 4}³ = ${ans}.`, near: [(n + 4) ** 2, ans - 1, t[3] + (t[3] - t[2]), ans + n + 4] }; },
+    () => { const s = R(0, 12), t = primes.slice(s, s + 5); const ans = primes[s + 5]; return { t, ans, why: `Prime numbers (only divisible by 1 and themselves). After ${t[4]} the next prime is ${ans}.`, near: [ans + 1 === primes[s + 6] ? ans + 2 : ans + 1, ans - 1, t[4] + (t[4] - t[3]), ans + 2] }; },
+    () => { const c = [-1, 1, 2, 3][rand(4)], n = R(2, 6), t = [0, 1, 2, 3, 4].map((k) => (n + k) ** 2 + c); const ans = (n + 5) ** 2 + c; return { t, ans, why: `Square numbers ${c > 0 ? 'plus ' + c : 'minus ' + -c}: ${n + 5}² = ${(n + 5) ** 2}, ${c > 0 ? '+ ' + c : '− ' + -c} = ${ans}.`, near: [(n + 5) ** 2, ans + 1, t[4] + (t[4] - t[3]), ans - 2] }; },
+    () => { const a = R(1, 5), p = R(2, 5), m = R(2, 3), t = [a]; for (let k = 0; k < 5; k++) t.push(k % 2 ? t[k] * m : t[k] + p); const ans = t[5] + p; return { t, ans, why: `Add ${p}, then multiply by ${m}, and repeat. Next is add ${p}: ${t[5]} + ${p} = ${ans}.`, near: [t[5] * m, ans + 1, ans - 1, t[5] + p * m] }; },
+    () => { const t = [1, 2, 6, 24, 120]; return { t, ans: 720, why: 'Multiply by 2, then 3, then 4, then 5… next is × 6: 120 × 6 = 720.', near: [600, 240, 840, 480] }; },
+    () => { const m = [3, 5, 7][rand(3)], k = R(4, 6), t = [0, 1, 2, 3].map((i) => m * 2 ** (k - i)); const ans = m * 2 ** (k - 4); return { t, ans, why: `Halve it each time: ${t[3]} ÷ 2 = ${ans}.`, near: [ans - 1, ans + m, t[3] - (t[2] - t[3]), ans * 3] }; },
+    () => { const a = R(2, 6), st = R(2, 3), t = [a]; let g = R(1, 3); for (let k = 0; k < 4; k++) { t.push(t[k] + g); g += st; } const ans = t[4] + g; return { t, ans, why: `The gaps go up by ${st} each time (${t.slice(1).map((x, i) => '+' + (x - t[i])).join(', ')}), so the next gap is +${g}: ${t[4]} + ${g} = ${ans}.`, near: [t[4] + g - st, ans + 1, ans - 1, ans + st] }; },
+    () => { const s = R(1, 8), t = [0, 1, 2, 3, 4].map((k) => (s + k) * (s + k + 1)); const ans = (s + 5) * (s + 6); return { t, ans, why: `Multiply neighbouring numbers: ${s}×${s + 1}, ${s + 1}×${s + 2}… next is ${s + 5}×${s + 6} = ${ans}.`, near: [(s + 5) ** 2, ans + 2, ans - 2, t[4] + (t[4] - t[3])] }; },
+  ];
+  const gen = hard && Math.random() < 0.75 ? tough[rand(tough.length)] : easy[rand(easy.length)];
+  const g = gen();
+  const ans = Math.round(g.ans);
+  const wrong = [];
+  for (const w of [...g.near, ans + 3, ans - 3, ans + 5, ans + 10, ans - 2]) { const x = Math.round(w); if (x !== ans && x >= 0 && !wrong.includes(x) && wrong.length < 3) wrong.push(x); }
+  return { q: g.t.join(', ') + ', ?', a: String(ans), opts: [String(ans), ...wrong.map(String)], ctx: g.why, id: 'seq' + Math.random() };
+}
+GAMES.sequence = () => {
+  const items = Array.from({ length: 10 }, () => makeSequence(HARD()));
+  return guessQuiz({
+    key: 'seq', items, ask: 'What comes next?', label: (it) => it.q, fixedSecs: HARD() ? 15 : 20, after: 8, context: (it) => it.ctx,
+    prompt: (it) => `<div class="seqq">${it.q.split(', ').map((x) => `<span class="${x === '?' ? 'qm' : ''}">${x}</span>`).join('')}</div>`,
   });
 };
 GAMES.flag = () => guessQuiz({

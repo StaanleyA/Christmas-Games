@@ -531,11 +531,14 @@ input{font-family:inherit}
 .bpad button.dtaken{background:var(--navy);color:var(--muted)}
 .bpad button.dgone{background:transparent;color:var(--line2)}
 .bpad:not(.big):not(.ckpad) button{aspect-ratio:1.2}
+.seqq{display:flex;gap:.5em;flex-wrap:wrap;justify-content:center}
+.seqq span{min-width:2.4em;padding:.25em .4em;background:var(--navy);border:1px solid var(--line2);font-family:'Playfair Display',serif;font-weight:800;font-size:min(4.6vw,7vh);text-align:center}
+.seqq span.qm{border-color:var(--gold);color:var(--gold)}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '44';
+  var V = '45';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -554,7 +557,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=44"></script>
-<script src="app.js?v=44"></script>
+<script src="questions.js?v=45"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>

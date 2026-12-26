@@ -503,7 +503,7 @@ const GAME_LIST = [
   { id: 'blackjack', name: 'Blackjack', ico: '🃏', desc: 'Beat the dealer to 21', c1: '#1F6B66',
     how: ['Everyone starts with £100 and plays against the dealer. Bet with 20p, £1, £5, £20 and £100 chips (max bet £500).', 'Hit, stand or double down on your phone. Go over 21 and you bust. Dealer stands on 17. Blackjack pays 3:2.', '10 hands. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'roulette', name: 'Roulette', ico: '🎡', desc: 'Place your bets', c1: '#0F1A33',
-    how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Single-zero wheel. Number 35/1 · split 17/1 · street or trio 11/1 · corner or first four 8/1 · six line 5/1 · dozens and columns 2/1 · red/black, odd/even, 1–18/19–36 evens. Zoom in on your phone to hit the lines.', '10 spins. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
+    how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Double down (×2) doubles every bet you have on the table, after a warning. Single-zero wheel. Number 35/1 · split 17/1 · street or trio 11/1 · corner or first four 8/1 · six line 5/1 · dozens and columns 2/1 · red/black, odd/even, 1–18/19–36 evens. Zoom in on your phone to hit the lines.', '10 spins. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
   { id: 'dond', name: 'Deal or No Deal', ico: '📦', desc: '22 boxes, 1p to £250,000', c1: '#9B2335',
@@ -2099,6 +2099,15 @@ GAMES.roulette = async function () {
         if (v.startsWith('chip:')) { const c = +v.slice(5); if (CHIPS.includes(c)) chip[pid] = c; return true; }
         if (v === 'clear') { bets[pid] = {}; return true; }
         if (v === 'done') { done.add(pid); return true; }
+        if (v === 'double') {
+          const st = staked(pid);
+          if (!st) return true;
+          if (st * 2 > MAX_STAKE) { note[pid] = `Can't double: that would be ${gbp(st * 2)}, over the £500 max stake`; return true; }
+          if (st * 2 > bank[pid]) { note[pid] = `Can't double: you'd need ${gbp(st * 2)} but you have ${gbp(bank[pid])}`; return true; }
+          for (const k of Object.keys(bets[pid])) bets[pid][k] *= 2;
+          note[pid] = `⚡ Doubled! You now have ${gbp(st * 2)} on the table`;
+          return true;
+        }
         if (v === 'repeat') {
           const tot = Object.values(last[pid] || {}).reduce((x, y) => x + y, 0);
           if (tot > Math.min(bank[pid], MAX_STAKE)) { note[pid] = "You can't afford last spin's bets"; return true; }
@@ -3621,13 +3630,21 @@ function drawMain2(v) {
     m.innerHTML = `<h2>${esc(v.title)}</h2><div class="cas-bar">Balance <b>${gbp(v.bal)}</b> · On the table <b>${gbp(v.staked)}</b></div>
       ${v.note ? `<div class="cas-note">${esc(v.note)}</div>` : ''}
       ${locked ? '<p>Watch the wheel on the TV</p>' : `<div class="chiprow">${v.chips.map((c) => `<button data-v="chip:${c}" class="chip ${c === v.chip ? 'on' : ''}">${gbp(c)}</button>`).join('')}</div>
-      <div class="cas-acts">${v.canRepeat ? '<button data-v="repeat" class="btn ghost">↻ Same as last spin</button>' : ''}<button data-v="clear" class="btn ghost">Clear</button><button data-v="done" class="btn">${v.staked ? 'Done ✓' : 'No bet this spin'}</button></div>
+      <div class="cas-acts">${v.canRepeat ? '<button data-v="repeat" class="btn ghost">↻ Same as last spin</button>' : ''}${v.staked ? `<button data-v="double" data-warn="${v.staked}" class="btn ghost dbl">⚡ Double down (×2)</button>` : ''}<button data-v="clear" class="btn ghost">Clear</button><button data-v="done" class="btn">${v.staked ? 'Done ✓' : 'No bet this spin'}</button></div>
       <div class="rl-out">${RL_OUTSIDE.map((o) => `<button data-v="bet:${o[0]}" class="${o[0] === 'red' ? 'red' : o[0] === 'black' ? 'black' : ''}">${o[1]}${b(o[0])}</button>`).join('')}</div>
       <div class="rl-zoombar"><span>Zoom</span><button data-z="-1">−</button><b id="rlZ">${Math.round((P.rlZoom || 1) * 100)}%</b><button data-z="1">＋</button><span class="hint">Tap a line between numbers for a split, a corner for 4 numbers, the left edge for a street (or six line between rows)</span></div>
       <div class="rl-zoomwrap" id="rlZW"><div class="rl-ins" id="rlIns" style="--z:${P.rlZoom || 1}">${RL_INSIDE.map((c) => { const one = c.nums.length === 1; const cls = one ? 'num ' + rlColor(c.nums[0]) : 'ln ' + (c.col === 0 ? 'edge' : ''); return `<button data-v="bet:${c.key}" class="${cls}" style="grid-row:${c.row + 1};grid-column:${c.col + 1}${c.span ? ' / span ' + c.span : ''}">${one ? c.nums[0] : ''}${bets[c.key] ? `<i>${gbp(bets[c.key])}</i>` : ''}</button>`; }).join('')}</div></div>
       ${Object.keys(bets).length ? `<div class="rl-mybets">${Object.entries(bets).map(([k, s]) => `<span>${esc(rlLabel(k))} <b>${gbp(s)}</b></span>`).join('')}</div>` : ''}
 `}`;
-    m.querySelectorAll('[data-v]').forEach((btn) => { btn.onclick = () => sendInput({ kind: 'answer', value: btn.dataset.v }); });
+    m.querySelectorAll('[data-v]').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.warn) {
+          const st = +btn.dataset.warn;
+          if (!confirm(`⚠️ DOUBLE DOWN\n\nThis doubles EVERY bet on the table.\nYour stake goes from ${gbp(st)} to ${gbp(st * 2)} (×2).\n\nAre you sure?`)) return;
+        }
+        sendInput({ kind: 'answer', value: btn.dataset.v });
+      };
+    });
     const zw = $('#rlZW'); if (zw && P.rlScrollX) zw.scrollLeft = P.rlScrollX;
     if (zw) zw.onscroll = () => { P.rlScrollX = zw.scrollLeft; };
     m.querySelectorAll('[data-z]').forEach((btn) => {

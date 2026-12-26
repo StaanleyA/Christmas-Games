@@ -498,7 +498,7 @@ const GAME_LIST = [
   { id: 'blankety', name: 'Blankety Blank', ico: '✏️', desc: 'Fill in the blank', c1: '#2E4C8C',
     how: ['A sentence with a BLANK appears on the TV. Fill it in on your phone.', 'You score 50 points for every other player who wrote the same thing as you.', 'Think like your family!'] },
   { id: 'hangman', name: 'Hangman', ico: '🪢', desc: 'Guess the letters', c1: '#3A4250',
-    how: ['Take turns picking letters on your phone. Each correct letter scores 10 per time it appears, and you go again.', 'A wrong letter adds to the gallows and passes the turn. 8 wrong and everyone loses.', 'Tap Solve to guess the whole thing: 50 points plus 10 for every letter still hidden. Guess wrong and it counts as a miss.'] },
+    how: ['Take turns picking letters on your phone. Each correct letter scores 10 per time it appears, and you go again.', 'A wrong letter adds to the gallows and passes the turn. 12 wrong and everyone loses.', 'Tap Solve to guess the whole thing: 50 points plus 10 for every letter still hidden. Guess wrong and it counts as a miss.'] },
   { id: 'country', name: 'Guess the Country', ico: '🌍', desc: '5 facts, 1 country', c1: '#1F6B66',
     how: ['Five facts about a mystery country appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after fact 1 for 100 points, after fact 2 for 80, down to 20 after fact 5.'] },
   { id: 'mastermind', name: 'Mastermind', ico: '🪑', desc: 'The black chair', c1: '#0F1A33',
@@ -2565,8 +2565,10 @@ GAMES.blankety = async function () {
 function gallowsSVG(w) {
   const parts = [
     '<line x1="10" y1="190" x2="110" y2="190"/>', '<line x1="40" y1="190" x2="40" y2="15"/>', '<line x1="40" y1="15" x2="120" y2="15"/>',
-    '<line x1="120" y1="15" x2="120" y2="40"/>', '<rect x="105" y="40" width="30" height="30"/>', '<line x1="120" y1="70" x2="120" y2="125"/>',
-    '<line x1="120" y1="85" x2="95" y2="105"/><line x1="120" y1="85" x2="145" y2="105"/>', '<line x1="120" y1="125" x2="100" y2="160"/><line x1="120" y1="125" x2="140" y2="160"/>',
+    '<line x1="40" y1="45" x2="70" y2="15"/>', '<line x1="120" y1="15" x2="120" y2="40"/>', '<rect x="105" y="40" width="30" height="30"/>',
+    '<line x1="120" y1="70" x2="120" y2="125"/>', '<line x1="120" y1="85" x2="95" y2="105"/>', '<line x1="120" y1="85" x2="145" y2="105"/>',
+    '<line x1="120" y1="125" x2="100" y2="160"/>', '<line x1="120" y1="125" x2="140" y2="160"/>',
+    '<line x1="111" y1="49" x2="117" y2="55"/><line x1="117" y1="49" x2="111" y2="55"/><line x1="123" y1="49" x2="129" y2="55"/><line x1="129" y1="49" x2="123" y2="55"/><line x1="112" y1="63" x2="128" y2="63"/>',
   ];
   return `<svg viewBox="0 0 160 200" class="gallows"><g fill="none" stroke="#E8ECF3" stroke-width="4" stroke-linecap="square">${parts.slice(0, w).join('')}</g>
     <g fill="none" stroke="rgba(232,236,243,.12)" stroke-width="4">${parts.slice(w).join('')}</g></svg>`;
@@ -2589,7 +2591,7 @@ function hangTurn(side, used, seconds) {
 GAMES.hangman = async function () {
   const words = freshPick('hangman', window.QUESTIONS.hangman, 6).map((w) => String(w).toUpperCase().replace(/[^A-Z ]/g, '').trim());
   const order = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected));
-  const MAX = HARD() ? 6 : 8; let turn = rand(order.length);
+  const MAX = 12; let turn = rand(order.length);
   for (let n = 0; n < words.length; n++) {
     const word = words[n], need = new Set(word.replace(/ /g, '').split(''));
     const used = new Set(); let wrongs = 0, solved = null;

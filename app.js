@@ -5,7 +5,7 @@
    ===================================================================== */
 
 const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
-const COLORS = ['#6F8FD1', '#3FA39C', '#C9A84C', '#E8ECF3', '#A9BEE6', '#8CCFC9', '#E3CF92', '#8C95A6'];
+const COLORS = ['#6F8FD1', '#3FA39C', '#C9A84C', '#E8ECF3', '#A9BEE6', '#8CCFC9', '#E3CF92', '#8C95A6', '#D9A38C', '#B79CD9'];
 const TEAMS = [
   { id: 't0', name: 'Team Holly', color: '#3FA39C' },
   { id: 't1', name: 'Team Star', color: '#C9A84C' },
@@ -84,7 +84,7 @@ function renderHome() {
    HOST (TV)
    ===================================================================== */
 const H = {
-  peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2,
+  peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2, format: 'ffa', fmt: null, only: null,
   totals: {}, game: null, view: 'lobby', viewFn: null, controls: [], onControl: null,
   inputHandler: null, token: 0, pending: new Set(), colorIdx: 0, words: null,
   diff: (() => { try { return localStorage.getItem('xg_diff') || 'hard'; } catch (e) { return 'hard'; } })(),
@@ -197,7 +197,7 @@ function onHostData(conn, d) {
       if (p.conn && p.conn !== conn) { try { p.conn.close(); } catch (e) { /* ignore */ } }
       p.conn = conn; p.connected = true;
     } else {
-      if (H.players.size >= 8) { try { conn.send({ t: 'full' }); } catch (e) { /* ignore */ } setTimeout(() => conn.close(), 800); return; }
+      if (H.players.size >= 10) { try { conn.send({ t: 'full' }); } catch (e) { /* ignore */ } setTimeout(() => conn.close(), 800); return; }
       const taken = new Set([...H.players.values()].map((x) => x.name.toLowerCase()));
       const base = name; let n = 2;
       while (taken.has(name.toLowerCase())) name = base.slice(0, 11) + ' ' + (n++);
@@ -211,7 +211,7 @@ function onHostData(conn, d) {
   }
   const p = H.players.get(conn.pid);
   if (!p || p.conn !== conn) return;
-  if (d.t === 'input') { if (H.inputHandler && !H.pausedAt) H.inputHandler(p, d); }
+  if (d.t === 'input') { if (H.inputHandler && !H.pausedAt && inOnly(p.pid)) H.inputHandler(p, d); }
   else if (d.t === 'leave') removePlayer(p.pid, false);
   else if (d.t === 'ctl') { if (vip() !== p) return; if (d.id === '__lobby') { if (H.game) { setPaused(false); abortAll(); H.game = null; renderLobby(); toast('👑 The captain ended the game'); } return; } if (d.id === '__pause') { setPaused(!H.pausedAt); return; } triggerControl(String(d.id)); }
 }
@@ -246,14 +246,14 @@ function smallestTeam() {
 }
 function playersSorted() { return [...H.players.values()].sort((a, b) => a.joinedAt - b.joinedAt); }
 function vip() { return playersSorted().find((p) => p.connected) || null; }
-function connectedPids() { return playersSorted().filter((p) => p.connected).map((p) => p.pid); }
+function inOnly(pid) { if (!H.only) return true; const p = H.players.get(pid); if (!p) return false; return H.only.has(H.mode === 'solo' ? pid : TEAMS[p.team]?.id); }
+function connectedPids() { return playersSorted().filter((p) => p.connected && inOnly(p.pid)).map((p) => p.pid); }
 
 function sides() {
   const ps = playersSorted();
-  if (H.mode === 'solo') return ps.map((p) => ({ id: p.pid, name: p.name, color: p.color, members: [p.pid] }));
-  return TEAMS.slice(0, H.teamCount)
-    .map((t, i) => ({ id: t.id, name: t.name, color: t.color, members: ps.filter((p) => p.team === i).map((p) => p.pid) }))
-    .filter((s) => s.members.length);
+  const all = H.mode === 'solo' ? ps.map((p) => ({ id: p.pid, name: p.name, color: p.color, members: [p.pid] }))
+    : TEAMS.slice(0, H.teamCount).map((t, i) => ({ id: t.id, name: t.name, color: t.color, members: ps.filter((p) => p.team === i).map((p) => p.pid) })).filter((s) => s.members.length);
+  return H.only ? all.filter((s) => H.only.has(s.id)) : all;
 }
 function sideOf(pid) { return sides().find((s) => s.members.includes(pid)) || null; }
 
@@ -298,7 +298,8 @@ function sendView(p) {
     const me = ranked.find((x) => x.id === s.id);
     if (me && ranked.length > 1) { h.rank = me.rank; h.of = ranked.length; h.tied = ranked.filter((x) => x.rank === me.rank).length > 1; }
   }
-  const v = (H.viewFn && H.viewFn(p)) || defaultView();
+  let v = (H.viewFn && H.viewFn(p)) || defaultView();
+  if (H.only && H.view === 'game' && !inOnly(p.pid)) v = { screen: 'wait', title: '👀 You\'re watching', msg: [...H.only].map(sideName).join(' vs ') };
   const isVip = vip() === p;
   const ctl = isVip ? H.controls.map((c) => ({ id: c.id, label: c.label })) : [];
   const ctlLabel = isVip && ctl.length ? (H.view === 'lobby' ? "👑 You're the captain: pick a game" : '👑 Captain controls') : '';
@@ -605,12 +606,15 @@ function renderLobby() {
     </div>
     <div class="lobbyright">
       <div class="panel">
-        <h3><span>Players (${ps.length}/8)</span>
+        <h3><span>Players (${ps.length}/10)</span>
           <span class="seg" id="modeSeg"><button data-m="solo" class="${H.mode === 'solo' ? 'on' : ''}">Individual</button><button data-m="teams" class="${H.mode === 'teams' ? 'on' : ''}">Teams</button></span> <span class="seg" id="diffSeg"><button data-d="normal" class="${H.diff === 'normal' ? 'on' : ''}">Normal</button><button data-d="hard" class="${H.diff !== 'normal' ? 'on' : ''}">Hard</button></span></h3>
         ${H.mode === 'teams' ? `<div style="margin-bottom:.7em;display:flex;gap:.8em;align-items:center;flex-wrap:wrap">
           <span class="seg" id="teamSeg">${[2, 3, 4].map((n) => `<button data-n="${n}" class="${H.teamCount === n ? 'on' : ''}">${n} teams</button>`).join('')}</span>
           <button class="btn ghost" id="shuffleBtn" style="font-size:.8em;padding:.4em 1em">🔀 Shuffle teams</button></div>` : ''}
         ${playersHTML}
+        <div class="fmtsel"><span class="seg" id="fmtSeg"><button data-f="ffa" class="${H.format === 'ffa' ? 'on' : ''}">Everyone plays</button><button data-f="tour" class="${H.format === 'tour' ? 'on' : ''}">🏆 Tournament</button><button data-f="king" class="${H.format === 'king' ? 'on' : ''}">👑 King of the Ring</button></span>
+          ${H.fmt ? `<button class="btn ghost" id="fmtRestart" style="font-size:.75em;padding:.3em .8em">↻ Restart</button><button class="btn" id="fmtRandom" style="font-size:.75em;padding:.3em .8em" ${H.fmt.champion ? 'disabled' : ''}>🎲 Random game</button>` : ''}</div>
+        ${fmtStatusHTML()}
       </div>
       <div class="panel" style="flex:1">
         <h3><span>Pick a game</span><span style="font-size:.85em">${ps.length ? (hasTotals ? '<button class="btn ghost" id="resetBtn" style="font-size:.8em;padding:.3em .9em">Reset scores</button>' : '') : 'Waiting for players'}</span></h3>
@@ -646,12 +650,109 @@ function renderLobby() {
       c.onclick = () => { const p = H.players.get(c.dataset.pid); if (p) { p.team = (p.team + 1) % H.teamCount; renderLobby(); } };
     });
   }
-  stage.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => runGame(b.dataset.g); });
+  stage.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => fmtPick(b.dataset.g); });
+  stage.querySelectorAll('#fmtSeg button').forEach((b) => { b.onclick = () => { fmtInit(b.dataset.f); renderLobby(); }; });
+  if ($('#fmtRestart')) $('#fmtRestart').onclick = () => { fmtInit(H.format); renderLobby(); };
+  if ($('#fmtRandom')) $('#fmtRandom').onclick = () => fmtPick('random');
 
-  setControls(ps.length ? GAME_LIST.map((g) => ({ id: g.id, label: g.ico + ' ' + g.name })) : [], { tv: false });
-  H.onControl = (id) => runGame(id);
+  setControls(ps.length ? [...(H.fmt && !H.fmt.champion ? [{ id: 'random', label: '🎲 Random game' }] : []), ...GAME_LIST.map((g) => ({ id: g.id, label: g.ico + ' ' + g.name }))] : [], { tv: false });
+  H.onControl = (id) => fmtPick(id);
   renderScorebar();
   refreshPhones();
+}
+
+/* =====================================================================
+   MATCH FORMATS: Tournament (knockout) and King of the Ring
+   ===================================================================== */
+const sideName = (id) => { const p = H.players.get(id); if (p) return p.name; const t = TEAMS.find((x) => x.id === id); return t ? t.name : '?'; };
+const sideColor = (id) => H.players.get(id)?.color || TEAMS.find((x) => x.id === id)?.color || '#888';
+function fmtSideIds() { const keep = H.only; H.only = null; const ids = sides().filter((s) => s.members.some((pid) => H.players.get(pid)?.connected)).map((s) => s.id); H.only = keep; return ids; }
+function fmtBonus(id, pts) { H.totals[id] = (H.totals[id] || 0) + Math.round(pts); renderScorebar(); }
+function fmtInit(type) {
+  const ids = fmtSideIds();
+  H.format = type;
+  if (type === 'ffa' || ids.length < 2) { H.fmt = null; if (type !== 'ffa' && ids.length < 2) { H.format = 'ffa'; toast('You need at least 2 players (or teams) for that'); } return; }
+  if (type === 'tour') { H.fmt = { type, all: ids, alive: ids.slice(), round: 1, queue: shuffle(ids.slice()), winners: [], current: null, champion: null, last: '' }; }
+  else { const order = shuffle(ids.slice()); H.fmt = { type, all: ids, king: order[0], streak: 0, beaten: [], queue: order.slice(1), current: null, champion: null, last: '', wins: {} }; }
+  fmtNext();
+}
+function fmtNext() {
+  const F = H.fmt; if (!F || F.champion) return;
+  if (F.type === 'tour') {
+    if (F.alive.length === 1) { F.champion = F.alive[0]; F.current = null; return; }
+    if (F.queue.length >= 2) { F.current = [F.queue.pop(), F.queue.pop()]; F.extra = false; return; }
+    if (F.queue.length === 1) {
+      const x = F.queue.pop(), pool = F.winners.filter((w) => F.alive.includes(w) && w !== x);
+      if (pool.length) { F.current = [x, pool[rand(pool.length)]]; F.extra = true; return; }
+      F.queue = [x];
+    }
+    // new round
+    F.round++; F.winners = []; F.queue = shuffle(F.alive.slice()); fmtNext();
+  } else {
+    if (!F.queue.length) { F.champion = F.king; F.current = null; return; }
+    F.current = [F.king, F.queue.shift()];
+  }
+}
+async function fmtAfterMatch(match, scores) {
+  const F = H.fmt; if (!F) return;
+  const [a, b] = match;
+  let sa = Math.round(scores[a] || 0), sb = Math.round(scores[b] || 0), note = '';
+  let winner;
+  if (sa !== sb) winner = sa > sb ? a : b;
+  else if (F.type === 'king') { winner = F.king; note = 'Tie, so the king keeps the crown 👑'; }
+  else { winner = [a, b][rand(2)]; note = 'Tie! Settled by a coin toss 🪙'; }
+  const loser = winner === a ? b : a;
+  let head = '', sub = '', bonus = 0;
+  if (F.type === 'tour') {
+    F.alive = F.alive.filter((x) => x !== loser);
+    F.winners = F.winners.filter((x) => x !== loser); if (!F.winners.includes(winner)) F.winners.push(winner);
+    bonus = 100; fmtBonus(winner, bonus);
+    head = `${esc(sideName(winner))} goes through!`; sub = `${esc(sideName(loser))} is knocked out ❌`;
+    if (F.alive.length === 1) { F.champion = winner; fmtBonus(winner, 300); head = `🏆 ${esc(sideName(winner))} wins the tournament!`; sub = '+300 champion bonus'; }
+  } else {
+    if (winner === F.king) { F.streak++; F.beaten.push(loser); }
+    else { const old = F.king; F.king = winner; F.streak = 1; F.beaten = [old]; F.queue = shuffle(F.all.filter((x) => x !== winner && x !== old)); head = '👑 NEW KING!'; }
+    const mult = 1 + 0.1 * F.streak; bonus = Math.round(100 * mult); fmtBonus(winner, bonus);
+    F.wins[winner] = (F.wins[winner] || 0) + 1;
+    head = head || `👑 ${esc(sideName(winner))} stays on!`;
+    sub = `${esc(sideName(winner))}: ${F.streak} win streak · ×${mult.toFixed(1)} bonus = +${bonus}`;
+    if (F.beaten.length >= F.all.length - 1) { F.champion = winner; fmtBonus(winner, 300); head = `🏆 ${esc(sideName(winner))} is King of the Ring!`; sub = `Beat all ${F.all.length - 1} challengers in a row · +300 bonus`; }
+  }
+  F.last = `${sideName(winner)} beat ${sideName(loser)} (${scores[winner] ?? 0}–${scores[loser] ?? 0})`;
+  fmtNext();
+  stage.innerHTML = `<div class="center"><div class="subtitle">${esc(sideName(a))} ${sa} – ${sb} ${esc(sideName(b))}${note ? ' · ' + note : ''}</div>
+    <div class="title pop">${head}</div><div class="subtitle">${sub}${F.type === 'tour' && !F.champion ? ` · +${bonus} for the win` : ''}</div>
+    ${fmtStatusHTML()}</div>`;
+  if (F.champion) SFX.good();
+  setView((p) => { const s = sideOf(p.pid); const id = s && s.id; return { screen: 'wait', title: id === winner ? (F.champion === winner ? '🏆 CHAMPION!' : '✅ You won the match!') : id === loser ? (F.type === 'tour' ? '❌ Knocked out' : 'You lost this one') : `${sideName(winner)} won`, msg: F.champion ? `${sideName(F.champion)} is the champion` : F.current ? `Next: ${sideName(F.current[0])} vs ${sideName(F.current[1])}` : '' }; });
+  await waitControl([{ id: 'next', label: 'Back to the lobby ▶' }]);
+}
+function fmtStatusHTML() {
+  const F = H.fmt; if (!F) return '';
+  const chip = (id, extra = '', cls = '') => `<span class="chip ${cls}"><span class="dot" style="background:${sideColor(id)}"></span>${esc(sideName(id))}${extra}</span>`;
+  if (F.type === 'tour') {
+    const out = F.all.filter((x) => !F.alive.includes(x));
+    return `<div class="fmtbox"><div class="fmth">🏆 Tournament · Round ${F.round}</div>
+      ${F.champion ? `<div class="fmtnext">🏆 Champion: <b>${esc(sideName(F.champion))}</b></div>` : F.current ? `<div class="fmtnext">Next match${F.extra ? ' (odd one out vs a winner)' : ''}: <b>${esc(sideName(F.current[0]))}</b> vs <b>${esc(sideName(F.current[1]))}</b></div>` : ''}
+      <div class="fmtrow"><span class="fmtl">Still in</span>${F.alive.map((id) => chip(id, F.winners.includes(id) ? ' ✓' : '')).join('')}</div>
+      ${out.length ? `<div class="fmtrow"><span class="fmtl">Out</span>${out.map((id) => chip(id, '', 'dead')).join('')}</div>` : ''}
+      ${F.last ? `<div class="fmtlast">Last: ${esc(F.last)}</div>` : ''}</div>`;
+  }
+  const need = F.all.length - 1 - F.beaten.length;
+  return `<div class="fmtbox"><div class="fmth">👑 King of the Ring</div>
+    ${F.champion ? `<div class="fmtnext">🏆 King of the Ring: <b>${esc(sideName(F.champion))}</b></div>` : `<div class="fmtnext">👑 <b>${esc(sideName(F.king))}</b>${F.streak ? ` · ${F.streak} win streak · next win ×${(1 + 0.1 * (F.streak + 1)).toFixed(1)}` : ''} · needs ${need} more win${need === 1 ? '' : 's'} in a row</div>
+    ${F.current ? `<div class="fmtnext">Next: <b>${esc(sideName(F.current[0]))}</b> 👑 vs <b>${esc(sideName(F.current[1]))}</b></div>` : ''}`}
+    <div class="fmtrow"><span class="fmtl">Beaten this reign</span>${F.beaten.map((id) => chip(id)).join('') || '<span class="hint">nobody yet</span>'}</div>
+    ${F.last ? `<div class="fmtlast">Last: ${esc(F.last)}</div>` : ''}</div>`;
+}
+const FMT_BANNED = new Set(['traitors']);
+function fmtPick(id) {
+  if (H.fmt && !H.fmt.champion) {
+    if (id === 'random') { const ok = GAME_LIST.filter((g) => !FMT_BANNED.has(g.id)); id = ok[rand(ok.length)].id; }
+    if (FMT_BANNED.has(id)) { toast("The Traitors can't be played 1v1. Pick another game"); return; }
+  }
+  if (id === 'random') return;
+  runGame(id);
 }
 
 /* =====================================================================
@@ -664,16 +765,21 @@ async function runGame(id) {
   const tok = H.token;
   H.view = 'game';
   { const pb = $('#pauseBtn'); if (pb) pb.style.visibility = 'visible'; }
+  const match = H.fmt && !H.fmt.champion && H.fmt.current ? H.fmt.current.slice() : null;
+  H.only = match ? new Set(match) : null;
   H.game = { id, scores: {} };
   for (const s of sides()) H.game.scores[s.id] = 0;
   renderScorebar();
   try {
     await intro(meta);
     await g();
+    const final = { ...H.game.scores };
     await showResults(meta);
+    if (match) { H.only = null; await fmtAfterMatch(match, final); }
   } catch (e) {
     if (!(e instanceof Abort)) { console.error(e); alert('Something went wrong: ' + e.message); }
   }
+  H.only = null;
   if (tok === H.token) { setPaused(false); H.game = null; abortAll(); renderLobby(); }
 }
 
@@ -728,7 +834,7 @@ async function showResults(meta) {
     const wrong = mine.filter((x) => !x.r[p.pid].ok).map((x) => ({ q: x.q, a: x.a, yours: x.r[p.pid].yours || '', pass: !!x.r[p.pid].pass }));
     return { screen: 'review', title, msg: r ? `${r.pts} points this game` : '', right: mine.length - wrong.length, total: mine.length, wrong };
   });
-  await waitControl([{ id: 'lobby', label: 'Back to lobby ▶' }]);
+  await waitControl([{ id: 'lobby', label: H.only ? (H.fmt?.type === 'king' ? 'Who wears the crown? ▶' : 'Who goes through? ▶') : 'Back to lobby ▶' }]);
 }
 
 
@@ -3369,7 +3475,7 @@ function sendInput(o) { pub({ t: 'input', ...o }); }
 function onPlayerData(d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'removed') { phLeft('You were removed from the game', 'The TV took you out of the room.'); return; }
-  if (d.t === 'full') { P.full = true; resetConn(); $('#phMain').innerHTML = '<h2>Game is full</h2><p>8 players max. Team up with someone!</p>'; return; }
+  if (d.t === 'full') { P.full = true; resetConn(); $('#phMain').innerHTML = '<h2>Game is full</h2><p>10 players max. Team up with someone!</p>'; return; }
   if (d.t !== 'view') return;
   const h = d.h || {};
   const head = $('#phHead');

@@ -567,11 +567,34 @@ input{font-family:inherit}
 .lbrow{display:flex;align-items:center;gap:.5em;background:var(--panel);border:1px solid var(--line);padding:.25em .6em;font-size:.85em}
 .lbrow .lbr{color:var(--gold);font-weight:800;width:1.3em}.lbrow .dot{width:.8em;height:.8em;display:inline-block}
 .lbrow b{flex:1;text-align:left}.lbrow .lbp{font-weight:800}.lbrow .lbg{color:var(--muted);font-size:.85em;min-width:10em;text-align:right}
+.fmtsel{display:flex;gap:.5em;align-items:center;flex-wrap:wrap;margin-top:.8em}
+.fmtbox{margin-top:.6em;background:var(--ink);border:1px solid var(--line2);border-left:3px solid var(--gold);padding:.5em .8em;text-align:left;font-size:.85em;display:flex;flex-direction:column;gap:.35em}
+.fmth{font-weight:800;color:var(--gold)}
+.fmtnext b{color:var(--mist)}
+.fmtrow{display:flex;flex-wrap:wrap;gap:.3em;align-items:center}
+.fmtl{color:var(--muted);font-size:.85em;min-width:6.5em}
+.fmtrow .chip.dead{opacity:.45;text-decoration:line-through}
+.fmtlast{color:var(--muted);font-size:.85em}
+.center .fmtbox{font-size:1em;min-width:min(60vw,36em)}
+/* scrollable lobby on laptops/tablets */
+.joinbox{overflow-y:auto;min-height:0;justify-content:flex-start!important}
+.lobbyright>.panel:last-child{flex:1;min-height:0;display:flex;flex-direction:column}
+.lobbyright>.panel:last-child .games{flex:1;min-height:0;overflow-y:auto;align-content:start;padding-right:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.lobbyright>.panel:first-child{max-height:52vh;overflow-y:auto}
+.games{grid-template-columns:repeat(auto-fill,minmax(8.6em,1fr))!important}
+.games::-webkit-scrollbar{width:8px}.games::-webkit-scrollbar-thumb{background:var(--line2)}
+@media (max-width:1100px),(max-height:620px){
+  #stage:has(.lobby){overflow-y:auto}
+  .lobby{display:flex;flex-direction:column;flex:none}
+  .joinbox{overflow:visible}
+  .lobbyright>.panel:first-child{max-height:none}
+  .lobbyright>.panel:last-child .games{overflow:visible}
+}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '47';
+  var V = '49';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -590,7 +613,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=47"></script>
-<script src="app.js?v=47"></script>
+<script src="questions.js?v=49"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

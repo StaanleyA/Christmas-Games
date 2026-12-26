@@ -73,8 +73,10 @@ function renderHome() {
     <p class="subtitle">On the TV, press Host. On phones, scan the QR code that appears on the TV.</p>
     <div class="row"><button class="btn" id="hostBtn" style="font-size:1.4em">📺 Host on this screen</button></div>
     <div class="row"><input id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off"><button class="btn ghost" id="joinBtn">📱 Join with code</button></div>
+    ${resumeSnap() ? `<div class="row"><button class="btn ghost" id="resumeBtn">↻ Resume room ${esc(resumeSnap().code)} (${resumeSnap().players.length} players, scores kept)</button></div>` : ''}
   </div></div><div></div></div>`;
-  $('#hostBtn').onclick = hostStart;
+  $('#hostBtn').onclick = () => hostStart();
+  if ($('#resumeBtn')) $('#resumeBtn').onclick = () => hostStart(resumeSnap());
   const go = () => { const c = $('#codeIn').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) startPlayer(c); };
   $('#joinBtn').onclick = go;
   $('#codeIn').onkeydown = (e) => { if (e.key === 'Enter') go(); };
@@ -84,7 +86,7 @@ function renderHome() {
    HOST (TV)
    ===================================================================== */
 const H = {
-  peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2, format: 'ffa', fmt: null, only: null,
+  peer: null, code: '', open: false, players: new Map(), mode: 'solo', teamCount: 2, format: 'ffa', fmt: null, only: null, mirror: !!(typeof localStorage !== 'undefined' && (() => { try { return localStorage.getItem('xg_mirror'); } catch (e) { return ''; } })()),
   totals: {}, game: null, view: 'lobby', viewFn: null, controls: [], onControl: null,
   inputHandler: null, token: 0, pending: new Set(), colorIdx: 0, words: null,
   diff: (() => { try { return localStorage.getItem('xg_diff') || 'hard'; } catch (e) { return 'hard'; } })(),
@@ -97,8 +99,23 @@ function loadWords() {
   }).catch(() => {});
 }
 
-function hostStart() {
+function resumeSnap() {
+  try { const s = JSON.parse(store.get('xg_host_snap') || 'null'); if (s && s.code && Date.now() - s.at < 12 * 3600e3) return s; } catch (e) { /* ignore */ }
+  return null;
+}
+function makeSnap() {
+  return { code: H.code, at: Date.now(), mode: H.mode, teamCount: H.teamCount, colorIdx: H.colorIdx, totals: H.totals, broker: H.broker,
+    players: [...H.players.values()].map((p) => ({ pid: p.pid, name: p.name, color: p.color, team: p.team, joinedAt: p.joinedAt })) };
+}
+function restoreSnap(s) {
+  if (!s) return;
+  H.mode = s.mode || 'solo'; H.teamCount = s.teamCount || 2; H.colorIdx = s.colorIdx || 0;
+  H.totals = { ...(s.totals || {}) };
+  for (const q of s.players || []) if (!H.players.has(q.pid)) H.players.set(q.pid, { ...q, connected: false, conn: null });
+}
+function hostStart(snap) {
   audioInit(); wakeLock(); loadWords();
+  H.resume = snap || null;
   try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
   app.innerHTML = `<div id="tv">
     <div id="tvTop"><button class="btn ghost" id="lobbyBtn" style="font-size:.8em;padding:.4em 1em">⌂ Lobby</button><button class="btn ghost" id="pauseBtn" style="font-size:.8em;padding:.4em 1em;margin-left:.4em">⏸ Pause</button><div class="code"></div><div id="scorebar"></div></div>
@@ -112,6 +129,7 @@ function hostStart() {
   $('#pauseBtn').onclick = () => setPaused(!H.pausedAt);
   document.addEventListener('keydown', onTvKey);
   openRoom();
+  setInterval(() => { if (H.open) { const s = makeSnap(); store.set('xg_host_snap', JSON.stringify(s)); if (H.mq && H.mq.connected) H.mq.publish(TOPIC + H.code + '/all', JSON.stringify({ t: 'snap', s }), { qos: 0 }); } }, 6000);
 }
 
 function stageMsg(t, sub = '') { stage.innerHTML = `<div class="center"><div class="title">${esc(t)}</div><div class="subtitle">${esc(sub)}</div></div>`; }
@@ -154,9 +172,10 @@ function hostConn(pid) {
 
 async function openRoom() {
   if (typeof mqtt === 'undefined') { stageMsg('Could not load the connection library', 'Check the internet connection and refresh the page.'); return; }
-  H.code = Array.from({ length: 4 }, () => CODE_CHARS[rand(CODE_CHARS.length)]).join('');
+  H.code = H.resume?.code || Array.from({ length: 4 }, () => CODE_CHARS[rand(CODE_CHARS.length)]).join('');
+  if (H.resume) { restoreSnap(H.resume); toast(`↻ Room ${H.code} is back. Phones will reconnect by themselves.`); }
   let r;
-  try { r = await connectAny(0); } catch (e) { stageMsg('Could not reach the game server', 'Check the internet connection, then refresh the page.'); return; }
+  try { r = await connectAny(H.resume?.broker || 0); } catch (e) { stageMsg('Could not reach the game server', 'Check the internet connection, then refresh the page.'); return; }
   H.mq = r.c; H.broker = r.idx;
   const inbox = TOPIC + H.code + '/h';
   H.mq.subscribe(inbox, { qos: 1 });
@@ -180,8 +199,45 @@ async function openRoom() {
     for (const p of H.players.values()) if (p.connected && now - (H.lastSeen[p.pid] || 0) > 12000 && p.conn) onHostClose(p.conn);
   }, 2000);
   H.open = true;
+  startMirror();
   $('#tvTop .code').innerHTML = `<small>Room</small>${H.code}`;
   renderLobby();
+}
+
+function mirrorTick() {
+  clearTimeout(H.mirT);
+  H.mirT = setTimeout(() => {
+    if (!H.mq || !H.mq.connected) return;
+    let html = '';
+    if (H.mirror && H.view === 'game' && stage) {
+      html = stage.innerHTML.replace(/<div class="timerwrap">[\s\S]*?<\/div><div class="tnum" id="tvTnum">[^<]*<\/div><\/div>/g, '');
+      const bar = $('#scorebar'); if (bar) html = `<div class="mbar">${bar.innerHTML}</div>` + html;
+    }
+    if (html === H.mirLast) return;
+    if (html.length > 120000) html = html.slice(0, 120000);
+    H.mirLast = html;
+    H.mq.publish(TOPIC + H.code + '/all', JSON.stringify({ t: 'mirror', html }), { qos: 0 });
+  }, 250);
+}
+function startMirror() {
+  if (H.mirObs) return;
+  H.mirObs = new MutationObserver(mirrorTick);
+  H.mirObs.observe($('#tv'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+}
+function openEmbed() {
+  let w = $('#embedWrap');
+  if (!w) {
+    w = document.createElement('div'); w.id = 'embedWrap';
+    w.innerHTML = `<div class="embedbar"><span>📱 Playing on the host device · Room ${esc(H.code)}</span><button class="btn ghost" id="embedHide">📺 Host screen</button></div><iframe id="embedFrame" src="${joinUrl()}&embed=1" allow="autoplay; vibrate; screen-wake-lock"></iframe>`;
+    document.body.appendChild(w);
+    $('#embedHide').onclick = () => { w.classList.add('hidden'); showEmbedTab(); };
+  }
+  w.classList.remove('hidden'); const t = $('#embedTab'); if (t) t.remove();
+}
+function showEmbedTab() {
+  if ($('#embedTab')) return;
+  const b = document.createElement('button'); b.id = 'embedTab'; b.className = 'btn'; b.textContent = '📱 My controller';
+  b.onclick = openEmbed; document.body.appendChild(b);
 }
 
 function joinUrl() { return location.origin + location.pathname + '?join=' + H.code + (H.broker ? '&b=' + H.broker : ''); }
@@ -610,6 +666,7 @@ function renderLobby() {
           <span class="seg" id="teamSeg">${[2, 3, 4].map((n) => `<button data-n="${n}" class="${H.teamCount === n ? 'on' : ''}">${n} teams</button>`).join('')}</span>
           <button class="btn ghost" id="shuffleBtn" style="font-size:.8em;padding:.4em 1em">🔀 Shuffle teams</button></div>` : ''}
         ${playersHTML}
+        <div class="fmtsel"><span class="seg" id="tvSeg"><button data-m="tv" class="${H.mirror ? '' : 'on'}">📺 TV shows the game</button><button data-m="phones" class="${H.mirror ? 'on' : ''}">📱 No TV: phones show it</button></span><button class="btn ghost" id="playHere" style="font-size:.75em;padding:.3em .8em">🙋 Play on this device too</button></div>
         <div class="fmtsel"><span class="seg" id="fmtSeg"><button data-f="ffa" class="${H.format === 'ffa' ? 'on' : ''}">Everyone plays</button><button data-f="tour" class="${H.format === 'tour' ? 'on' : ''}">🏆 Tournament</button><button data-f="king" class="${H.format === 'king' ? 'on' : ''}">👑 King of the Ring</button></span>
           ${H.fmt ? `<button class="btn ghost" id="fmtRestart" style="font-size:.75em;padding:.3em .8em">↻ Restart</button><button class="btn" id="fmtRandom" style="font-size:.75em;padding:.3em .8em" ${H.fmt.champion ? 'disabled' : ''}>🎲 Random game</button>` : ''}</div>
         ${fmtStatusHTML()}
@@ -649,6 +706,8 @@ function renderLobby() {
     });
   }
   stage.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => fmtPick(b.dataset.g); });
+  stage.querySelectorAll('#tvSeg button').forEach((b) => { b.onclick = () => { H.mirror = b.dataset.m === 'phones'; store.set('xg_mirror', H.mirror ? '1' : ''); renderLobby(); mirrorTick(); }; });
+  if ($('#playHere')) $('#playHere').onclick = () => { if (!H.mirror && confirm('Also switch to No-TV mode, so this device and every phone show the game screen?')) { H.mirror = true; store.set('xg_mirror', '1'); renderLobby(); } openEmbed(); };
   stage.querySelectorAll('#fmtSeg button').forEach((b) => { b.onclick = () => { fmtInit(b.dataset.f); renderLobby(); }; });
   if ($('#fmtRestart')) $('#fmtRestart').onclick = () => { fmtInit(H.format); renderLobby(); };
   if ($('#fmtRandom')) $('#fmtRandom').onclick = () => fmtPick('random');
@@ -3431,6 +3490,7 @@ function renderJoin(err) {
   };
   $('#jgo').onclick = go;
   $('#jname').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  if (!err && !P.autoTried && new URLSearchParams(location.search).get('embed') && $('#jname').value.trim() && P.code.length === 4) { P.autoTried = true; go(); }
 }
 
 function pub(m) {
@@ -3449,8 +3509,9 @@ async function connect() {
   let r;
   try { r = await connectAny(P.broker); } catch (e) { renderJoin('Could not reach the game server. Check your internet, then try again.'); return; }
   P.mq = r.c;
-  const inbox = TOPIC + P.code + '/p/' + P.pid;
+  const inbox = TOPIC + P.code + '/p/' + P.pid, all = TOPIC + P.code + '/all';
   P.mq.on('message', (topic, buf) => {
+    if (topic === all) { let d; try { d = JSON.parse(buf.toString()); } catch (e) { return; } onAllData(d); return; }
     if (topic !== inbox) return;
     let d; try { d = JSON.parse(buf.toString()); } catch (e) { return; }
     P.lastHost = Date.now();
@@ -3459,7 +3520,8 @@ async function connect() {
     if (d && d.t === 'pong') return;
     onPlayerData(d);
   });
-  P.mq.on('connect', () => { P.mq.subscribe(inbox, { qos: 1 }, () => sendHello()); });
+  P.mq.on('connect', () => { P.mq.subscribe(all, { qos: 0 }); P.mq.subscribe(inbox, { qos: 1 }, () => sendHello()); });
+  P.mq.subscribe(all, { qos: 0 });
   P.mq.subscribe(inbox, { qos: 1 }, () => sendHello());
   P.joinTimer = setTimeout(() => {
     if (!P.joined) { resetConn(); renderJoin(`Room ${P.code} not found. Check the code on the TV, and that the TV is showing the lobby.`); }
@@ -3467,17 +3529,67 @@ async function connect() {
   P.pingTimer = setInterval(() => {
     pub({ t: 'ping' });
     if (P.joined && !P.full && Date.now() - P.lastHost > 10000) { lost(); sendHello(); }
+    const tk = $('#takeover'); if (tk && P.lostShown && Date.now() - P.lastHost > 15000) tk.style.display = '';
   }, 3000);
 }
 
 function lost() {
   if (P.full || P.lostShown) return;
   P.lostShown = true; P.lastMain = '';
-  $('#phMain').innerHTML = '<h2>Reconnecting…</h2><p>Hang on, getting you back in. Check the TV is still on the game.</p>';
+  $('#phMain').innerHTML = `<h2>Reconnecting…</h2><p>Hang on, getting you back in. Check the TV / host device is still on the game.</p>
+    <div id="takeover" style="display:none;margin-top:1.2em"><p class="hint">Has the host device died or closed? Any phone can take over. The room code and scores are kept, and everyone reconnects by themselves.</p>
+    <button class="btn" id="takeBtn">🔄 Take over as host</button></div>`;
+  $('#takeBtn').onclick = () => {
+    if (!confirm('Only do this if the TV / host device has died or closed. This phone will become the host for everyone. Continue?')) return;
+    let snap = null; try { snap = JSON.parse(store.get('xg_snap') || 'null'); } catch (e) { /* ignore */ }
+    if (!snap || snap.code !== P.code) snap = { code: P.code, at: Date.now(), players: [], totals: {}, broker: P.broker };
+    store.set('xg_host_snap', JSON.stringify({ ...snap, at: Date.now() }));
+    location.href = location.pathname + '?host=' + P.code;
+  };
   $('#phCtl').innerHTML = '';
 }
 
 function sendInput(o) { pub({ t: 'input', ...o }); }
+
+function onAllData(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'snap' && d.s && d.s.code === P.code) { store.set('xg_snap', JSON.stringify(d.s)); return; }
+  if (d.t === 'mirror') {
+    P.lastHost = Date.now();
+    let mw = $('#phMirror');
+    if (!d.html) { if (mw) mw.remove(); document.body.classList.remove('hasmirror'); return; }
+    if (!mw) {
+      mw = document.createElement('div'); mw.id = 'phMirror';
+      mw.innerHTML = '<iframe id="mirFrame" title="Game screen"></iframe><button id="mirBig" title="Bigger">⤢</button>';
+      $('#phone').prepend(mw); document.body.classList.add('hasmirror');
+      const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+      const f = $('#mirFrame');
+      f.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style><style>html,body{margin:0;background:var(--ink);overflow:hidden;height:100%}#stage{height:100%;box-sizing:border-box}.mbar{display:flex;gap:.4em;flex-wrap:wrap;padding:.4em 1em;font-size:.8em}.mbar>*{flex:none}</style></head><body><div id="tv" style="height:100%;display:block"><div id="stage"></div></div></body></html>`;
+      f.onload = () => { P.mirReady = true; mirrorPaint(); };
+      $('#mirBig').onclick = () => { mw.classList.toggle('big'); mirrorFit(); };
+      window.addEventListener('resize', mirrorFit);
+    }
+    P.mirHtml = d.html; mirrorPaint();
+  }
+}
+function mirrorPaint() {
+  const f = $('#mirFrame'); if (!f || !P.mirReady) return;
+  try { const st = f.contentDocument.getElementById('stage'); st.innerHTML = P.mirHtml || ''; } catch (e) { /* ignore */ }
+  mirrorFit();
+}
+function mirrorFit() {
+  const mw = $('#phMirror'), f = $('#mirFrame'); if (!mw || !f) return;
+  const W = 900, Hh = 540;
+  if (mw.classList.contains('big')) {
+    const k = Math.min(innerHeight / W, innerWidth / Hh);
+    f.style.cssText = `width:${W}px;height:${Hh}px;transform:translate(-50%,-50%) rotate(90deg) scale(${k});position:absolute;left:50%;top:50%;transform-origin:center`;
+    mw.style.height = '';
+  } else {
+    const k = mw.clientWidth / W;
+    f.style.cssText = `width:${W}px;height:${Hh}px;transform:scale(${k});transform-origin:0 0;position:absolute;left:0;top:0`;
+    mw.style.height = Math.round(Hh * k) + 'px';
+  }
+}
 
 function onPlayerData(d) {
   if (!d || typeof d !== 'object') return;
@@ -3777,5 +3889,6 @@ makeSnow();
 {
   const params = new URLSearchParams(location.search);
   if (params.has('join')) startPlayer(params.get('join'));
+  else if (params.has('host')) { const c = String(params.get('host')).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); let s = resumeSnap(); if (!s || s.code !== c) s = { code: c, at: Date.now(), players: [], totals: {} }; try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ } app.innerHTML = '<div id="tv"><div></div><div id="stage"><div class="home"><h1>Take over as host</h1><p class="subtitle">Tap to restart room ' + c + ' on this device.</p><div class="row"><button class="btn" id="goHost" style="font-size:1.4em">📺 Start hosting room ' + c + '</button></div></div></div><div></div></div>'; $('#goHost').onclick = () => hostStart(s); }
   else renderHome();
 }

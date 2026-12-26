@@ -489,6 +489,8 @@ const GAME_LIST = [
     how: ['Everyone starts with £100. Chips start at 20p, max stake £500 per spin.', 'Single-zero wheel. Number 35/1 · split 17/1 · street or trio 11/1 · corner or first four 8/1 · six line 5/1 · dozens and columns 2/1 · red/black, odd/even, 1–18/19–36 evens. Zoom in on your phone to hit the lines.', '10 spins. Finishing on £100 = 10 points, and every £1 of profit on top = 1 more point.'] },
   { id: 'connect4', name: 'Connect 4', ico: '🟡', desc: 'Four in a row', c1: '#1E2761',
     how: ['Two players (or teams) take turns dropping counters by tapping a column on their phone.', 'Get four in a row: across, down or diagonal. You have 30 seconds per move.', 'Winner stays on. Everyone gets a match. A win is worth 200.'] },
+  { id: 'dond', name: 'Deal or No Deal', ico: '📦', desc: '22 boxes, 1p to £250,000', c1: '#9B2335',
+    how: ['Everyone picks their own box (1p to £250,000 inside). Players take turns opening the other boxes on their phone.', 'After each round the Banker calls with an offer. Everyone still in chooses DEAL or NO DEAL on their phone.', "Refuse every offer and you win what's in your own box. Points: 1p = 0, £1 = 40, £100 = 80, £10,000 = 120, £250,000 = 148."] },
   { id: 'drinks', name: 'Match the Drinks', ico: '🍹', desc: 'Crack the hidden order', c1: '#2E4C8C',
     how: ['The TV hides the drinks in a secret order. You get the same drinks, jumbled, on your phone.', 'Tap two drinks to swap them, then press Check. You only find out HOW MANY are in the right place, not which ones.', '3 rounds (5, 6, then 7 drinks). Solve it in fewer checks for more points, plus a bonus for 1st and 2nd to crack it.'] },
   { id: 'fortunes', name: 'Family Fortunes', ico: '👪', desc: 'We asked 100 people', c1: '#0F1A33',
@@ -2340,6 +2342,133 @@ GAMES.traitors = async function () {
     const won = winners.includes(p.pid);
     return { screen: 'wait', title: won ? '🏆 You won!' : 'You lost', msg: `The Traitor${nT > 1 ? 's were' : ' was'} ${tNames}` };
   });
+  await waitControl([{ id: 'next', label: 'See results ▶' }]);
+};
+
+/* ---------------- DEAL OR NO DEAL ---------------- */
+const DOND_VALUES = [1, 10, 50, 100, 500, 1000, 5000, 10000, 25000, 50000, 75000, 100000, 300000, 500000, 1000000, 1500000, 2000000, 3500000, 5000000, 7500000, 10000000, 25000000]; // pence
+const dondFmt = (p) => (p < 100 ? p + 'p' : '£' + (p / 100).toLocaleString('en-GB'));
+const dondPts = (p) => Math.max(0, Math.round(20 * Math.log10(Math.max(1, p))));
+GAMES.dond = async function () {
+  const players = connectedPids();
+  const N = 22;
+  const vals = shuffle(DOND_VALUES.slice()); // vals[box-1]
+  const owner = {}, mine = {}, opened = new Set(), dealt = {};
+  const remainingVals = () => vals.filter((_, i) => !opened.has(i + 1));
+  const openable = () => Array.from({ length: N }, (_, i) => i + 1).filter((b) => !opened.has(b) && !owner[b]);
+  const isHigh = (p) => p >= 100000;
+  const draw = (sub, offer, timed) => {
+    const rem = new Set(remainingVals());
+    const side = (lo) => DOND_VALUES.filter((v) => isHigh(v) !== lo).map((v) => `<div class="dv ${lo ? 'lo' : 'hi'} ${rem.has(v) ? '' : 'gone'}">${dondFmt(v)}</div>`).join('');
+    const boxes = Array.from({ length: N }, (_, i) => {
+      const b = i + 1, o = owner[b];
+      if (opened.has(b)) return `<div class="dbox open ${isHigh(vals[i]) ? 'hi' : 'lo'}"><small>${b}</small>${dondFmt(vals[i])}</div>`;
+      return `<div class="dbox ${o ? 'own' : ''}" ${o ? `style="border-color:${H.players.get(o)?.color}"` : ''}><b>${b}</b>${o ? `<small>${esc(pname(o))}</small>` : ''}</div>`;
+    }).join('');
+    stage.innerHTML = `<div class="cd dond"><div class="subtitle" style="margin:0">${sub || ''}</div>
+      <div class="dond-wrap"><div class="dcol">${side(true)}</div><div class="dboard">${boxes}</div><div class="dcol">${side(false)}</div></div>
+      ${offer || ''}<div style="width:min(60vw,40em)">${timed ? timerHTML() : ''}</div><div class="banner" id="banner"></div></div>`;
+  };
+  const statusView = (p, title) => {
+    const b = mine[p.pid];
+    if (!b) return { screen: 'wait', title: title || 'Deal or No Deal', msg: '' };
+    return { screen: 'wait', title: title || '📦 Deal or No Deal', msg: dealt[p.pid] !== undefined ? `You DEALT for ${dondFmt(dealt[p.pid])} (box ${b})` : `Your box: ${b} · still playing` };
+  };
+  // 1. Everyone picks a box (first come, first served)
+  draw('Pick your box on your phone!', '', true);
+  banner('📦 Everyone choose a box');
+  await pend((done) => {
+    const boardView = () => ({ screen: 'board', title: 'Choose your box', cols: 6, cells: Array.from({ length: N }, (_, i) => ({ i: i + 1, t: owner[i + 1] ? '🔒' : String(i + 1), c: owner[i + 1] ? 'dtaken' : 'dfree', en: !owner[i + 1] })) });
+    H.viewFn = (p) => (!players.includes(p.pid) ? { screen: 'wait', title: 'Watch the TV', msg: '' } : mine[p.pid] ? { screen: 'wait', title: `📦 Box ${mine[p.pid]} is yours`, msg: 'Waiting for the others…' } : boardView());
+    refreshPhones();
+    const finish = () => {
+      players.forEach((pid) => { if (!mine[pid]) { const free = Array.from({ length: N }, (_, i) => i + 1).filter((b) => !owner[b]); const b = free[rand(free.length)]; owner[b] = pid; mine[pid] = b; } });
+      done();
+    };
+    H.inputHandler = (p, d) => {
+      if (!players.includes(p.pid) || mine[p.pid] || d.kind !== 'answer') return;
+      const b = +d.value; if (!(b >= 1 && b <= N) || owner[b]) return;
+      owner[b] = p.pid; mine[p.pid] = b; SFX.lock();
+      draw('Pick your box on your phone!', '', true); banner('📦 Everyone choose a box');
+      refreshPhones();
+      if (players.every((x) => mine[x] || !H.players.get(x)?.connected)) finish();
+    };
+    const stop = runTimer(30, finish);
+    return () => { stop(); H.inputHandler = null; };
+  });
+  // 2. Rounds: take turns opening, then the Banker calls
+  const plan = [5, 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1];
+  let turn = rand(players.length), r = 0, factor = 0.18;
+  while (openable().length) {
+    const k = Math.min(plan[r] || 1, openable().length);
+    for (let j = 0; j < k; j++) {
+      let pid = null;
+      for (let t = 0; t < players.length; t++) { const c = players[(turn + t) % players.length]; if (H.players.get(c)?.connected) { pid = c; turn = (turn + t + 1) % players.length; break; } }
+      if (!pid) pid = players[0];
+      const left = k - j;
+      draw(`Round ${r + 1} · ${left} box${left > 1 ? 'es' : ''} to open before the Banker calls`, '', true);
+      banner(`👉 <span class="y">${esc(pname(pid))}</span>, open a box`);
+      const side = { name: pname(pid), members: [pid] };
+      let b = await boardTurn(side, 20,
+        () => ({ screen: 'board', title: 'Open a box', cols: 6, cells: Array.from({ length: N }, (_, i) => { const n = i + 1; return { i: n, t: opened.has(n) ? '·' : owner[n] ? (owner[n] === pid ? '★' : '🔒') : String(n), c: opened.has(n) ? 'dgone' : owner[n] ? 'dtaken' : 'dfree', en: !opened.has(n) && !owner[n] }; }), msg: `Your box is ${mine[pid]} (★). You can't open anyone's own box.` }),
+        (n) => (n >= 1 && n <= N && !opened.has(n) && !owner[n] ? { done: n } : null));
+      if (b === null) { const o = openable(); b = o[rand(o.length)]; }
+      // suspense
+      banner(`📦 Opening box ${b}…`); setView((p) => statusView(p, `Box ${b}…`));
+      await sleep(1500);
+      opened.add(b);
+      const v = vals[b - 1];
+      if (isHigh(v)) SFX.bad(); else SFX.good();
+      draw(`Box ${b} contained…`);
+      banner(`Box ${b}: <span class="${isHigh(v) ? 'r' : 'g'}" style="font-size:1.3em">${dondFmt(v)}</span>${v >= 3500000 ? ' 😱' : v <= 1000 ? ' 🎉' : ''}`);
+      setView((p) => statusView(p, `Box ${b}: ${dondFmt(v)}`));
+      await sleep(2200);
+    }
+    r++;
+    if (!openable().length) break;
+    // Banker's offer to everyone still in
+    const still = players.filter((pid) => dealt[pid] === undefined && H.players.get(pid)?.connected);
+    const rem = remainingVals();
+    const ev = rem.reduce((x, y) => x + y, 0) / rem.length;
+    factor = Math.min(0.95, factor + 0.13 + Math.random() * 0.06);
+    let offer = ev * factor;
+    offer = offer >= 100000 ? Math.round(offer / 10000) * 10000 : offer >= 10000 ? Math.round(offer / 1000) * 1000 : Math.max(1, Math.round(offer / 100) * 100);
+    draw('☎️ The Banker is calling…');
+    banner('☎️ Ring ring…'); setView((p) => statusView(p, '☎️ The Banker is calling…'));
+    await sleep(2500);
+    if (!still.length) {
+      draw("The Banker's offer would have been…", `<div class="doffer">${dondFmt(offer)}</div>`); await sleep(2500);
+      continue;
+    }
+    draw(`The Banker offers ${still.length > 1 ? 'everyone still in' : esc(pname(still[0]))}…`, `<div class="doffer pop">${dondFmt(offer)}</div>`, true);
+    banner('Deal or No Deal? Decide on your phone');
+    const res = await collect({
+      seconds: 25, eligible: still, lockedMsg: 'Locked in. Wait for the reveal…',
+      view: (p) => ({ screen: 'choice', title: `☎️ The Banker offers ${dondFmt(offer)}`, note: `Your box is ${mine[p.pid]}. ${rem.length} values left.`, options: [{ L: '✅', text: 'DEAL' }, { L: '❌', text: 'NO DEAL' }] }),
+      outView: (p) => statusView(p),
+    });
+    const takers = still.filter((pid) => res.get(pid)?.value === 0);
+    takers.forEach((pid) => { dealt[pid] = offer; });
+    banner(takers.length ? `🤝 DEAL! ${takers.map(pname).join(', ')} take${takers.length === 1 ? 's' : ''} ${dondFmt(offer)}` : '❌ NO DEAL from everyone!');
+    if (takers.length) SFX.good(); else SFX.reveal();
+    setView((p) => statusView(p));
+    await waitControl([{ id: 'next', label: 'Keep playing ▶' }]);
+  }
+  // 3. Final reveal of each player's box
+  draw('Time to open your own boxes!');
+  const lines = [];
+  for (const pid of players) {
+    const b = mine[pid], v = vals[b - 1];
+    opened.add(b);
+    const won = dealt[pid] !== undefined ? dealt[pid] : v;
+    const verdict = dealt[pid] !== undefined ? (v > dealt[pid] ? `<span class="r">dealt too early!</span>` : `<span class="g">good deal!</span>`) : '';
+    lines.push(`<div class="pop"><b>${esc(pname(pid))}</b> · box ${b} had <b class="${isHigh(v) ? 'r' : 'g'}">${dondFmt(v)}</b>${dealt[pid] !== undefined ? ` · dealt for <b class="y">${dondFmt(dealt[pid])}</b> ${verdict}` : ''} → wins <b class="y">${dondFmt(won)}</b> (+${dondPts(won)} pts)</div>`);
+    awardEach(pid, dondPts(won));
+    draw('Opening your boxes…', `<div class="dfinal">${lines.join('')}</div>`);
+    SFX.reveal();
+    await sleep(2200);
+  }
+  setView((p) => { if (!mine[p.pid]) return { screen: 'wait', title: 'Game over', msg: '' }; const v = vals[mine[p.pid] - 1], w = dealt[p.pid] ?? v; return { screen: 'wait', title: `You won ${dondFmt(w)}!`, msg: `Your box ${mine[p.pid]} had ${dondFmt(v)} · +${dondPts(w)} pts` }; });
   await waitControl([{ id: 'next', label: 'See results ▶' }]);
 };
 

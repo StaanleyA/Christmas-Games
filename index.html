@@ -512,11 +512,30 @@ input{font-family:inherit}
 .uword{display:flex;gap:.3em}
 .utile{width:min(4.6vw,8vh);aspect-ratio:1;display:grid;place-items:center;background:var(--navy);border:1px solid var(--gold);color:var(--mist);font-family:'Playfair Display',serif;font-weight:800;font-size:min(3vw,5.2vh)}
 .utile.on{background:var(--verd);border-color:var(--verd-hi)}
+.dond-wrap{display:flex;gap:1em;align-items:stretch;justify-content:center;width:min(96vw,90em)}
+.dcol{display:flex;flex-direction:column;gap:3px;width:8.5em}
+.dv{padding:.15em .5em;font-weight:700;font-size:.95em;text-align:right;color:var(--mist)}
+.dv.lo{background:#2E4C8C}.dv.hi{background:#9B2335}
+.dv.gone{opacity:.15}
+.dboard{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;flex:1;max-width:44em}
+.dbox{background:#C9A84C;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:3.4em;border:3px solid #C9A84C}
+.dbox b{font-family:'Playfair Display',serif;font-size:1.5em;line-height:1}
+.dbox small{font-size:.7em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dbox.own{background:var(--navy);color:var(--mist)}
+.dbox.open{background:transparent;border:1px solid var(--line2);color:var(--mist);font-weight:700}
+.dbox.open.hi{color:#E07A7A}.dbox.open.lo{color:#8EB6F0}
+.dbox.open small{color:var(--muted)}
+.doffer{font-family:'Playfair Display',serif;font-weight:800;font-size:3.2em;color:var(--gold)}
+.dfinal{display:flex;flex-direction:column;gap:.35em;font-size:1.05em}
+.bpad button.dfree{background:#C9A84C;color:var(--ink);font-weight:800}
+.bpad button.dtaken{background:var(--navy);color:var(--muted)}
+.bpad button.dgone{background:transparent;color:var(--line2)}
+.bpad:not(.big):not(.ckpad) button{aspect-ratio:1.2}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '42';
+  var V = '43';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -535,7 +554,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="questions.js?v=43"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

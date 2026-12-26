@@ -101,14 +101,15 @@ function hostStart() {
   audioInit(); wakeLock(); loadWords();
   try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
   app.innerHTML = `<div id="tv">
-    <div id="tvTop"><button class="btn ghost" id="lobbyBtn" style="font-size:.8em;padding:.4em 1em">⌂ Lobby</button><div class="code"></div><div id="scorebar"></div></div>
+    <div id="tvTop"><button class="btn ghost" id="lobbyBtn" style="font-size:.8em;padding:.4em 1em">⌂ Lobby</button><button class="btn ghost" id="pauseBtn" style="font-size:.8em;padding:.4em 1em;margin-left:.4em">⏸ Pause</button><div class="code"></div><div id="scorebar"></div></div>
     <div id="stage"><div class="center"><div class="title">Opening the room…</div></div></div>
     <div id="tvBottom"></div></div>`;
   stage = $('#stage');
   $('#lobbyBtn').onclick = () => {
     if (H.game && !confirm('End this game and go back to the lobby? Scores from this game will be lost.')) return;
-    abortAll(); H.game = null; renderLobby();
+    setPaused(false); abortAll(); H.game = null; renderLobby();
   };
+  $('#pauseBtn').onclick = () => setPaused(!H.pausedAt);
   document.addEventListener('keydown', onTvKey);
   openRoom();
 }
@@ -210,9 +211,9 @@ function onHostData(conn, d) {
   }
   const p = H.players.get(conn.pid);
   if (!p || p.conn !== conn) return;
-  if (d.t === 'input') { if (H.inputHandler) H.inputHandler(p, d); }
+  if (d.t === 'input') { if (H.inputHandler && !H.pausedAt) H.inputHandler(p, d); }
   else if (d.t === 'leave') removePlayer(p.pid, false);
-  else if (d.t === 'ctl') { if (vip() === p) triggerControl(String(d.id)); }
+  else if (d.t === 'ctl') { if (vip() !== p) return; if (d.id === '__lobby') { if (H.game) { setPaused(false); abortAll(); H.game = null; renderLobby(); toast('👑 The captain ended the game'); } return; } if (d.id === '__pause') { setPaused(!H.pausedAt); return; } triggerControl(String(d.id)); }
 }
 
 function toast(msg) {
@@ -301,8 +302,10 @@ function sendView(p) {
   const isVip = vip() === p;
   const ctl = isVip ? H.controls.map((c) => ({ id: c.id, label: c.label })) : [];
   const ctlLabel = isVip && ctl.length ? (H.view === 'lobby' ? "👑 You're the captain: pick a game" : '👑 Captain controls') : '';
-  if (H.timer && v.screen && v.screen !== 'wait' && v.screen !== 'review') { const left = (H.timer.end - performance.now()) / 1000; if (left > 0) h.tleft = Math.round(left * 10) / 10; }
-  try { p.conn.send({ t: 'view', h, v, ctl, ctlLabel }); } catch (e) { /* ignore */ }
+  if (H.timer && !H.pausedAt && v.screen && v.screen !== 'wait' && v.screen !== 'review') { const left = (H.timer.end - gnow()) / 1000; if (left > 0) h.tleft = Math.round(left * 10) / 10; }
+  if (H.pausedAt) h.paused = true;
+  const lobby = isVip && !!H.game;
+  try { p.conn.send({ t: 'view', h, v, ctl, ctlLabel, lobby, paused: !!H.pausedAt }); } catch (e) { /* ignore */ }
 }
 function refreshPhones() { for (const p of H.players.values()) sendView(p); }
 function setView(fn) { H.viewFn = fn; refreshPhones(); }
@@ -327,6 +330,7 @@ function triggerControl(id) {
 function onTvKey(e) {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (H.view === 'lobby') return;
+  if (e.key === 'p' || e.key === 'P') { setPaused(!H.pausedAt); return; }
   if ((e.key === ' ' || e.key === 'Enter') && H.controls[0]) { e.preventDefault(); triggerControl(H.controls[0].id); }
   else if (/^[1-9]$/.test(e.key) && H.controls[+e.key - 1]) triggerControl(H.controls[+e.key - 1].id);
 }
@@ -355,7 +359,19 @@ function abortAll() {
   H.inputHandler = null; H.onControl = null; H.viewFn = null;
   setControls([]);
 }
-const sleep = (ms) => pend((done) => { const t = setTimeout(done, ms); return () => clearTimeout(t); });
+/* Game clock: freezes while the game is paused. */
+const gnow = () => performance.now() - (H.pausedTotal || 0) - (H.pausedAt ? performance.now() - H.pausedAt : 0);
+function setPaused(on) {
+  if (!H.game && on) return;
+  if (on && !H.pausedAt) H.pausedAt = performance.now();
+  else if (!on && H.pausedAt) { H.pausedTotal = (H.pausedTotal || 0) + (performance.now() - H.pausedAt); H.pausedAt = 0; }
+  let ov = document.getElementById('pauseOv');
+  if (H.pausedAt) { if (!ov) { ov = document.createElement('div'); ov.id = 'pauseOv'; ov.innerHTML = '<div>⏸ PAUSED</div><small>The captain can resume from their phone (or press P)</small>'; document.body.appendChild(ov); } }
+  else if (ov) ov.remove();
+  const pb = $('#pauseBtn'); if (pb) pb.textContent = H.pausedAt ? '▶ Resume' : '⏸ Pause';
+  refreshPhones();
+}
+const sleep = (ms) => pend((done) => { const end = gnow() + ms; const t = setInterval(() => { if (gnow() >= end) done(); }, 50); return () => clearInterval(t); });
 function waitControl(buttons) {
   return pend((done) => {
     setControls(buttons);
@@ -379,11 +395,11 @@ function autoNext(label, secs = 5) {
 
 function timerHTML() { return `<div class="timerwrap"><div class="timer" id="tvTimer"><div style="width:100%"></div></div><div class="tnum" id="tvTnum"></div></div>`; }
 function runTimer(seconds, onEnd, total = seconds) {
-  const t0 = performance.now(); let lastSec = null;
+  const t0 = gnow(); let lastSec = null;
   const tok = { end: t0 + seconds * 1000 }; H.timer = tok;
   setTimeout(refreshPhones, 0);
   const iv = setInterval(() => {
-    const left = Math.max(0, seconds - (performance.now() - t0) / 1000);
+    const left = Math.max(0, seconds - (gnow() - t0) / 1000);
     const bar = $('#tvTimer > div'), num = $('#tvTnum');
     if (bar) { bar.style.width = Math.min(100, (left / total) * 100) + '%'; bar.parentElement.classList.toggle('low', left <= 5); }
     const s = Math.ceil(left);
@@ -397,7 +413,7 @@ function runTimer(seconds, onEnd, total = seconds) {
 /* Everyone answers at once. Resolves with Map(pid -> {value, ms}). */
 function collect({ seconds, eligible, view, onAnswer, lockedMsg, outView }) {
   return pend((done) => {
-    const answers = new Map(), t0 = performance.now(), elig = new Set(eligible);
+    const answers = new Map(), t0 = gnow(), elig = new Set(eligible);
     const allIn = () => [...elig].filter((pid) => H.players.get(pid)?.connected).every((pid) => answers.has(pid));
     const finish = () => done(answers);
     H.viewFn = (p) => (!elig.has(p.pid) ? (outView ? outView(p) : { screen: 'wait', title: '👀 Watch the TV', msg: 'Sit this one out' })
@@ -405,7 +421,7 @@ function collect({ seconds, eligible, view, onAnswer, lockedMsg, outView }) {
     refreshPhones();
     H.inputHandler = (p, d) => {
       if (d.kind !== 'answer' || !elig.has(p.pid) || answers.has(p.pid)) return;
-      answers.set(p.pid, { value: d.value, ms: performance.now() - t0 });
+      answers.set(p.pid, { value: d.value, ms: gnow() - t0 });
       SFX.lock(); sendView(p);
       if (onAnswer) onAnswer(p, answers);
       if (allIn()) finish();
@@ -524,6 +540,8 @@ const GAME_LIST = [
     how: ['Five clues about a Bible character appear one at a time, hardest first.', 'Type a guess on your phone whenever you like, as many times as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'biblequote', name: 'Who Said It? (Bible)', ico: '🗣️', desc: 'Famous Bible quotes', c1: '#3A4250',
     how: ['A famous line from the Bible appears on the TV (King James Version).', 'Pick who said it from 4 options on your phone.', 'After each answer you get a few lines on the story behind it. 10 questions. Right answers score 50, plus up to 50 more for speed.'] },
+  { id: 'stopclock', name: 'Stop the Clock', ico: '⏱️', desc: 'Stop it at exactly 10.00s', c1: '#1F6B66',
+    how: ['After a 3-2-1 countdown, the clock starts. Tap STOP on your phone when you think exactly 10 seconds have passed.', 'On Normal you can see the clock running. On Hard it is hidden, so you have to count in your head!', '3 rounds. Up to 100 points for accuracy, +50 for the closest, +100 bonus for a perfect 10.00 (within 0.01s).'] },
   { id: 'superhero', name: 'Guess the Superhero', ico: '🦸', desc: 'Marvel, DC or both', c1: '#2E4C8C',
     how: ['First pick Marvel, DC or Combined.', 'Five clues about a hero or villain appear one at a time, hardest first. Type a guess whenever you like, as often as you like.', 'Get it after clue 1 for 100 points, after clue 2 for 80, down to 20 after clue 5.'] },
   { id: 'sequence', name: 'Number Sequences', ico: '🔢', desc: 'What comes next?', c1: '#2E4C8C',
@@ -543,8 +561,24 @@ const GAME_LIST = [
 const sortKey = (g) => g.name.replace(/^The\s+/i, '').toLowerCase();
 GAME_LIST.sort((x, y) => sortKey(x).localeCompare(sortKey(y), 'en', { numeric: true }));
 
+function leaderboardHTML() {
+  const ranked = rankSides(H.totals).filter((s) => s.members.length || s.pts);
+  if (!ranked.length) return '';
+  const medal = ['🥇', '🥈', '🥉'];
+  const gap = (i) => {
+    if (i === 0) return ranked.length > 1 && ranked[0].pts === ranked[1].pts ? 'Tied for the lead' : 'Leader';
+    const up = ranked.slice(0, i).reverse().find((x) => x.pts > ranked[i].pts);
+    if (!up) return `Tied with ${esc(ranked[i - 1].name)}`;
+    return `${up.pts - ranked[i].pts + 1} pts to overtake ${esc(up.name)}`;
+  };
+  const podium = [1, 0, 2].filter((i) => ranked[i]).map((i) => { const s = ranked[i]; return `<div class="lbpod p${i + 1}"><div class="pmedal">${medal[s.rank - 1] || medal[i]}</div><div class="pname" style="color:${s.color}">${esc(s.name)}</div><div class="ppts">${s.pts}</div><div class="pgap">${gap(i)}</div><div class="pblock">${s.rank}</div></div>`; }).join('');
+  const rest = ranked.slice(3).map((s, k) => `<div class="lbrow"><span class="lbr">${s.rank}</span><span class="dot" style="background:${s.color}"></span><b>${esc(s.name)}</b><span class="lbp">${s.pts}</span><span class="lbg">${gap(k + 3)}</span></div>`).join('');
+  return `<div class="leader"><div class="lbt">🏆 Leaderboard</div><div class="lbpodium">${podium}</div>${rest ? `<div class="lbrest">${rest}</div>` : ''}</div>`;
+}
+
 function renderLobby() {
   H.view = 'lobby'; H.viewFn = null;
+  { const pb = $('#pauseBtn'); if (pb) pb.style.visibility = 'hidden'; }
   const ps = playersSorted();
   const captain = vip();
   const chip = (p, movable) => `<div class="pchip ${movable ? 'clickable' : ''}" data-pid="${esc(p.pid)}" style="${p.connected ? '' : 'opacity:.45'}">
@@ -567,6 +601,7 @@ function renderLobby() {
       <div style="color:var(--muted)">or open the site and enter</div>
       <div class="bigcode">${esc(H.code)}</div>
       <div class="url">${esc(joinUrl())}</div>
+      ${hasTotals ? leaderboardHTML() : ''}
     </div>
     <div class="lobbyright">
       <div class="panel">
@@ -584,7 +619,7 @@ function renderLobby() {
     </div></div>`;
 
   try {
-    if (window.QRCode) new QRCode($('#qr'), { text: joinUrl(), width: 256, height: 256, colorDark: '#0F1A33', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    if (window.QRCode) new QRCode($('#qr'), { text: joinUrl(), width: hasTotals ? 150 : 256, height: hasTotals ? 150 : 256, colorDark: '#0F1A33', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
     else $('#qr').textContent = 'QR unavailable';
   } catch (e) { $('#qr').textContent = 'QR unavailable'; }
 
@@ -628,6 +663,7 @@ async function runGame(id) {
   abortAll();
   const tok = H.token;
   H.view = 'game';
+  { const pb = $('#pauseBtn'); if (pb) pb.style.visibility = 'visible'; }
   H.game = { id, scores: {} };
   for (const s of sides()) H.game.scores[s.id] = 0;
   renderScorebar();
@@ -638,7 +674,7 @@ async function runGame(id) {
   } catch (e) {
     if (!(e instanceof Abort)) { console.error(e); alert('Something went wrong: ' + e.message); }
   }
-  if (tok === H.token) { H.game = null; abortAll(); renderLobby(); }
+  if (tok === H.token) { setPaused(false); H.game = null; abortAll(); renderLobby(); }
 }
 
 async function intro(meta) {
@@ -726,7 +762,7 @@ const MIL_LADDER = ['£500', '£1,000', '£2,000', '£5,000', '£10,000', '£25,
 /* Millionaire round with per-player lifelines: 50:50, Phone a Friend (+20s), Ask the Audience, Pass. */
 function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
   return pend((done) => {
-    const answers = new Map(), st = {}, t0 = performance.now();
+    const answers = new Map(), st = {}, t0 = gnow();
     let deadline = seconds;
     const life = H.game.life;
     elig.forEach((pid) => { if (!life[pid]) life[pid] = { fifty: true, phone: true, audience: true, pass: true }; st[pid] = {}; });
@@ -752,7 +788,7 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
       const L = life[p.pid], s = st[p.pid];
       if (d.kind === 'answer') {
         const v = +d.value; if (!(v >= 0 && v < opts.length) || (s.removed && s.removed.includes(v))) return;
-        answers.set(p.pid, { value: v, ms: performance.now() - t0 }); SFX.lock();
+        answers.set(p.pid, { value: v, ms: gnow() - t0 }); SFX.lock();
       } else if (d.kind === 'lifeline') {
         const id = String(d.value);
         if (id === 'fifty' && L.fifty) {
@@ -781,7 +817,7 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
           if (H.timer) H.timer.end = t0 + deadline * 1000; setTimeout(refreshPhones, 0);
         } else if (id === 'pass' && L.pass) {
           L.pass = false;
-          answers.set(p.pid, { pass: true, ms: performance.now() - t0 });
+          answers.set(p.pid, { pass: true, ms: gnow() - t0 });
           log(`⏭ ${pname(p.pid)} passed`);
         } else return;
       } else return;
@@ -792,7 +828,7 @@ function milCollect({ seconds, elig, opts, correct, qi, lvl }) {
     let lastSec = null;
     const tok = { end: t0 + deadline * 1000 }; H.timer = tok; refreshPhones();
     const iv = setInterval(() => {
-      const left = Math.max(0, deadline - (performance.now() - t0) / 1000);
+      const left = Math.max(0, deadline - (gnow() - t0) / 1000);
       const bar = $('#tvTimer > div'), num = $('#tvTnum');
       if (bar) { bar.style.width = Math.min(100, (left / deadline) * 100) + '%'; bar.parentElement.classList.toggle('low', left <= 5); }
       const sec = Math.ceil(left); if (num) num.textContent = sec;
@@ -2474,6 +2510,57 @@ GAMES.dond = async function () {
   await waitControl([{ id: 'next', label: 'See results ▶' }]);
 };
 
+/* ---------------- STOP THE CLOCK ---------------- */
+GAMES.stopclock = async function () {
+  const ROUNDS = 3, TARGET = 10, MAXT = 20;
+  const show = !HARD();
+  const total = {};
+  for (let r = 0; r < ROUNDS; r++) {
+    const elig = connectedPids();
+    const goKey = 'g' + Date.now() + r;
+    stage.innerHTML = `<div class="cd"><div class="subtitle" style="margin:0">Round ${r + 1} of ${ROUNDS} · stop the clock at exactly <b>${TARGET}.00</b> seconds${show ? '' : ' · <b>no timer on Hard!</b>'}</div>
+      <div class="sc-big" id="scbig">Get ready…</div><div class="locked" id="locked"></div><div class="banner" id="banner"></div></div>`;
+    setView((p) => (elig.includes(p.pid) ? { screen: 'stopclock', phase: 'ready', target: TARGET } : { screen: 'wait', title: 'Watch the TV', msg: '' }));
+    await sleep(2200);
+    for (const n of [3, 2, 1]) {
+      $('#scbig').innerHTML = `<span class="sc-count pop">${n}</span>`; SFX.reveal();
+      setView((p) => (elig.includes(p.pid) ? { screen: 'stopclock', phase: 'count', n } : { screen: 'wait', title: String(n), msg: '' }));
+      await sleep(1000);
+    }
+    const res = {};
+    const t0 = performance.now();
+    SFX.good();
+    setView((p) => (elig.includes(p.pid) ? { screen: 'stopclock', phase: 'go', goKey, show, target: TARGET, max: MAXT } : { screen: 'wait', title: 'GO!', msg: '' }));
+    const chips = () => { $('#locked').innerHTML = elig.map((pid) => { const p = H.players.get(pid); return p ? `<span class="chip ${res[pid] !== undefined ? 'ok' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${res[pid] !== undefined ? ' ⏹' : ''}</span>` : ''; }).join(''); };
+    chips();
+    await pend((done) => {
+      const iv = setInterval(() => {
+        const t = (performance.now() - t0) / 1000;
+        $('#scbig').innerHTML = show ? `<span class="sc-time">${t.toFixed(2)}</span>` : `<span class="sc-time hidden-t">?? . ??</span>`;
+        if (t >= MAXT) done();
+      }, 31);
+      H.inputHandler = (p, d) => {
+        if (!elig.includes(p.pid) || res[p.pid] !== undefined || d.kind !== 'answer') return;
+        const ms = Number(d.value); if (!(ms >= 0)) return;
+        res[p.pid] = Math.min(MAXT * 1000, ms); SFX.lock(); chips();
+        if (elig.every((x) => res[x] !== undefined || !H.players.get(x)?.connected)) done();
+      };
+      return () => { clearInterval(iv); H.inputHandler = null; };
+    });
+    elig.forEach((pid) => { if (res[pid] === undefined) res[pid] = MAXT * 1000; });
+    // results
+    const rows = elig.filter((pid) => H.players.has(pid)).map((pid) => ({ pid, ms: res[pid], diff: Math.abs(res[pid] - TARGET * 1000) })).sort((x, y) => x.diff - y.diff);
+    const pts = {};
+    rows.forEach((row, i) => { pts[row.pid] = Math.max(0, Math.round(100 - row.diff / 20)) + (i === 0 && rows.length > 1 ? 50 : 0) + (row.diff <= 10 ? 100 : 0); awardEach(row.pid, pts[row.pid]); total[row.pid] = (total[row.pid] || 0) + pts[row.pid]; });
+    $('#scbig').innerHTML = `<span class="sc-time">${TARGET}.00</span>`;
+    stage.querySelector('.cd').insertAdjacentHTML('beforeend', `<div class="sc-res">${rows.map((row, i) => { const p = H.players.get(row.pid); const s = (row.ms - TARGET * 1000) / 1000; return `<div class="pop" style="animation-delay:${i * 0.15}s"><span class="rk">${i + 1}</span><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><span class="t">${(row.ms / 1000).toFixed(2)}s</span><span class="${Math.abs(s) < 0.1 ? 'g' : Math.abs(s) < 0.5 ? 'y' : 'r'}">${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)}</span><span class="pp">+${pts[row.pid]}</span></div>`; }).join('')}</div>`);
+    $('#locked').innerHTML = '';
+    banner(rows.length ? `🎯 Closest: <span class="y">${esc(pname(rows[0].pid))}</span> (${(rows[0].ms / 1000).toFixed(2)}s)${rows[0].diff <= 10 ? ' · PERFECT! +100 bonus' : ''}` : '');
+    setView((p) => { const row = rows.find((x) => x.pid === p.pid); if (!row) return { screen: 'wait', title: 'Round over', msg: '' }; const s = (row.ms - TARGET * 1000) / 1000; return { screen: 'wait', title: `You stopped at ${(row.ms / 1000).toFixed(2)}s`, msg: `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)}s off · ${rows.indexOf(row) + 1}${['st', 'nd', 'rd'][rows.indexOf(row)] || 'th'} place · +${pts[p.pid]}` }; });
+    await waitControl([{ id: 'next', label: r < ROUNDS - 1 ? 'Next round ▶' : 'See results ▶' }]);
+  }
+};
+
 /* ---------------- FAMILY FORTUNES ---------------- */
 GAMES.fortunes = async function () {
   const qs = freshPick('fortunes', window.QUESTIONS.fortunes, 5);
@@ -3303,7 +3390,17 @@ function onPlayerData(d) {
   const ctl = $('#phCtl');
   ctl.classList.toggle('many', !!(d.ctl && d.ctl.length > 4));
   ctl.innerHTML = (d.ctl && d.ctl.length) ? `<div class="lab">${esc(d.ctlLabel)}</div>` + d.ctl.map((c, i) => `<button class="btn ${i ? 'ghost' : ''}" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('') : '';
-  ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => pub({ t: 'ctl', id: b.dataset.id }); });
+  if (d.lobby) ctl.insertAdjacentHTML('beforeend', `<div class="phcap"><button class="btn ghost phlobby" data-pause="1">${d.paused ? '▶ Resume' : '⏸ Pause'}</button><button class="btn ghost phlobby" data-lobby="1">⌂ End game</button></div>`);
+  let po = $('#phPause');
+  if (d.paused) { if (!po) { po = document.createElement('div'); po.id = 'phPause'; po.textContent = '⏸ Paused'; $('#phone').appendChild(po); } }
+  else if (po) po.remove();
+  ctl.querySelectorAll('button').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.lobby) { if (confirm('End this game for everyone and go back to the lobby? Scores from this game will be lost.')) pub({ t: 'ctl', id: '__lobby' }); return; }
+      if (b.dataset.pause) { pub({ t: 'ctl', id: '__pause' }); return; }
+      pub({ t: 'ctl', id: b.dataset.id });
+    };
+  });
 }
 
 function phLeft(title, msg) {
@@ -3489,6 +3586,28 @@ function drawMain2(v) {
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => rc.addEventListener(ev, hide));
     rc.oncontextmenu = (e) => e.preventDefault();
     $('#roleok').onclick = () => sendInput({ kind: 'answer', value: 1 });
+  } else if (v.screen === 'stopclock') {
+    clearInterval(P.scIv);
+    if (v.phase === 'ready') { m.innerHTML = `<h2>⏱️ Stop the Clock</h2><p>Stop it at exactly <b>${v.target}.00</b> seconds</p><div class="sc-phone">Get ready…</div>`; }
+    else if (v.phase === 'count') { m.innerHTML = `<div class="sc-phone big pop">${v.n}</div>`; try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* ignore */ } }
+    else {
+      if (P.scKey !== v.goKey) { P.scKey = v.goKey; P.scT0 = performance.now(); P.scDone = null; }
+      const fmt = (ms) => (ms / 1000).toFixed(2);
+      const render = () => {
+        if (P.scDone !== null) { m.innerHTML = `<h2>⏹ Stopped!</h2>${v.show ? `<div class="sc-phone">${fmt(P.scDone)}</div>` : '<p>Wait for the reveal on the TV…</p>'}`; return; }
+        m.innerHTML = `<div class="sc-phone" id="scph">${v.show ? fmt(performance.now() - P.scT0) : '?? . ??'}</div><button class="sc-stop" id="scstop">STOP</button>`;
+        $('#scstop').addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (P.scDone !== null) return;
+          P.scDone = Math.round(performance.now() - P.scT0);
+          clearInterval(P.scIv); sendInput({ kind: 'answer', value: P.scDone });
+          try { navigator.vibrate && navigator.vibrate(80); } catch (err) { /* ignore */ }
+          render();
+        });
+        if (v.show) P.scIv = setInterval(() => { const el = $('#scph'); if (el) el.textContent = fmt(performance.now() - P.scT0); else clearInterval(P.scIv); }, 31);
+      };
+      render();
+    }
   } else if (v.screen === 'board') {
     m.innerHTML = `<h2>${esc(v.title)}</h2>${v.msg ? `<p>${esc(v.msg)}</p>` : ''}
       <div class="bpad ${v.big ? 'big' : ''} ${v.cols === 8 ? 'ckpad' : ''}" style="grid-template-columns:repeat(${v.cols},1fr)">${(v.cells || []).map((c) => `<button data-b="${c.i}" class="${esc(c.c || '')}" ${c.en ? '' : 'disabled'}>${esc(c.t || '')}</button>`).join('')}</div>`;

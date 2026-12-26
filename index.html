@@ -534,11 +534,44 @@ input{font-family:inherit}
 .seqq{display:flex;gap:.5em;flex-wrap:wrap;justify-content:center}
 .seqq span{min-width:2.4em;padding:.25em .4em;background:var(--navy);border:1px solid var(--line2);font-family:'Playfair Display',serif;font-weight:800;font-size:min(4.6vw,7vh);text-align:center}
 .seqq span.qm{border-color:var(--gold);color:var(--gold)}
+.sc-big{min-height:min(36vh,22vw);display:grid;place-items:center}
+.sc-count{font-family:'Playfair Display',serif;font-weight:800;font-size:min(30vh,20vw);color:var(--gold);line-height:1}
+.sc-time{font-family:'Playfair Display',serif;font-weight:800;font-size:min(22vh,14vw);font-variant-numeric:tabular-nums;color:var(--mist);line-height:1}
+.sc-time.hidden-t{color:var(--line2)}
+.sc-res{display:flex;flex-direction:column;gap:4px;min-width:min(60vw,34em)}
+.sc-res div{display:flex;align-items:center;gap:.7em;background:var(--panel);border:1px solid var(--line);padding:.35em .8em;font-size:1.1em}
+.sc-res .rk{color:var(--gold);font-weight:800;width:1.4em}
+.sc-res .dot{width:.9em;height:.9em;display:inline-block}
+.sc-res b{flex:1}.sc-res .t{font-variant-numeric:tabular-nums;font-weight:700}.sc-res .pp{color:var(--gold);min-width:3.5em;text-align:right}
+.sc-phone{font-family:'Playfair Display',serif;font-weight:800;font-size:3.6em;text-align:center;font-variant-numeric:tabular-nums;margin:.3em 0}
+.sc-phone.big{font-size:9em;color:var(--gold)}
+.sc-stop{width:100%;height:42vh;max-height:22em;background:#9B2335;color:#fff;border:3px solid var(--gold);font-family:'Playfair Display',serif;font-weight:800;font-size:3em;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.sc-stop:active{background:#7A1A29}
+#phCtl .phlobby{margin-top:.4em;font-size:.8em;width:100%}
+#pauseOv{position:fixed;inset:0;background:rgba(15,26,51,.82);z-index:150;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6em;pointer-events:none}
+#pauseOv div{font-family:'Playfair Display',serif;font-weight:800;font-size:min(14vh,9vw);color:var(--gold)}
+#pauseOv small{color:var(--mist);font-size:1.2em}
+#phPause{position:fixed;left:0;right:0;top:40%;text-align:center;background:var(--gold);color:var(--ink);font-weight:800;font-size:2em;padding:.4em;z-index:90;pointer-events:none}
+.phcap{display:flex;gap:6px;margin-top:.4em}.phcap .btn{flex:1}
+.leader{width:100%;margin-top:.8em;border-top:1px solid var(--line);padding-top:.6em}
+.lbt{font-family:'Playfair Display',serif;font-weight:800;color:var(--gold);font-size:1.15em;margin-bottom:.4em}
+.lbpodium{display:flex!important;flex-direction:row!important;align-items:flex-end;justify-content:center;gap:.5em;width:100%}
+.lbpod{display:flex;flex-direction:column;align-items:center;width:31%;text-align:center}
+.pmedal{font-size:2em;line-height:1}
+.pname{font-weight:800;font-size:1em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppts{font-weight:800;color:var(--mist);font-size:1.1em}
+.pgap{font-size:.68em;color:var(--muted);min-height:2.2em;line-height:1.15}
+.pblock{width:100%;background:var(--sapphire);border:1px solid var(--gold);color:var(--gold);font-family:'Playfair Display',serif;font-weight:800;font-size:1.4em;display:grid;place-items:center}
+.lbpod.p1 .pblock{height:3.2em;background:#C9A84C;color:var(--ink)}.lbpod.p2 .pblock{height:2.3em}.lbpod.p3 .pblock{height:1.6em;background:#2E3A5C}
+.lbrest{display:flex;flex-direction:column;gap:3px;margin-top:.5em}
+.lbrow{display:flex;align-items:center;gap:.5em;background:var(--panel);border:1px solid var(--line);padding:.25em .6em;font-size:.85em}
+.lbrow .lbr{color:var(--gold);font-weight:800;width:1.3em}.lbrow .dot{width:.8em;height:.8em;display:inline-block}
+.lbrow b{flex:1;text-align:left}.lbrow .lbp{font-weight:800}.lbrow .lbg{color:var(--muted);font-size:.85em;min-width:10em;text-align:right}
 </style>
 <script>
 /* Auto-update: if a newer version is published, reload onto it (only on the start screen, never mid-game). */
 (function () {
-  var V = '45';
+  var V = '47';
   function check(always) {
     if (!always && !document.querySelector('#hostBtn')) return;
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -557,7 +590,7 @@ input{font-family:inherit}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=45"></script>
-<script src="app.js?v=45"></script>
+<script src="questions.js?v=47"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>
